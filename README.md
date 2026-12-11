@@ -110,3 +110,8 @@ The Windows discovery service continues operating after HomeBridge exits. Pairin
 Download HomeBridge-Android.apk from the newest Android preview on the [Releases page](https://github.com/cosmerearchives-creator/HomeBridge/releases). Android previews use CI debug signing. If a later APK reports a signing mismatch, uninstall the previous preview before sideloading. For Quest development installs, use adb install with the APK and open HomeBridge from Unknown Sources.
 
 Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs and NAS devices do not advertise this service. Use Connect with a hostname or IPv4 address and, if needed, the share name. Browse folders and save files through the device's system file picker. The server account controls access. HomeBridge keeps credentials in memory for the current session. The explorer uses signed SMB 2/3 sessions. For folders shared through HomeBridge itself, tap HomeBridge PCs, select the Windows PC, and approve the matching code on both devices. Browse and save paired files, or upload selected files to a folder approved for uploads on the PC.
+
+
+## Local file-sharing development
+
+For the local .NET/Android tool setup, repeatable build/test command, filesystem containment changes and protocol interoperability results, see [Stage 1 validation](docs/stage1-validation.md). Tools and caches live under `.tools/` on the checkout's drive; do not use G:.

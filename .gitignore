@@ -426,3 +426,13 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Local toolchains, caches, verification output and private test identities
+.tools/
+.reports/
+
+# Never track local device identities or APK signing keys
+*.p12
+*.jks
+*.keystore
+*.dpapi

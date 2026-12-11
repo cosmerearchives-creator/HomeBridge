@@ -1,0 +1,66 @@
+{
+  "pairing": {
+    "serverPin": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "clientPin": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "clientNonce": "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F",
+    "serverNonce": "202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F",
+    "clientCommitment": "630DCD2966C4336691125448BBB25B4FF412A49C732DB2C8ABC1B8581BD710DD",
+    "serverCommitment": "72DBB7336C76780023F83DA4C355F2EEEA85733B13D3477697917790C1229084",
+    "code": "5998 3657"
+  },
+  "frames": [
+    {
+      "message": {
+        "Operation": "pair-nearby-v1",
+        "Name": "Android 雪",
+        "Token": "630DCD2966C4336691125448BBB25B4FF412A49C732DB2C8ABC1B8581BD710DD"
+      },
+      "base64": "AAAAfnsiT3BlcmF0aW9uIjoicGFpci1uZWFyYnktdjEiLCJOYW1lIjoiQW5kcm9pZCDpm6oiLCJUb2tlbiI6IjYzMERDRDI5NjZDNDMzNjY5MTEyNTQ0OEJCQjI1QjRGRjQxMkE0OUM3MzJEQjJDOEFCQzFCODU4MUJENzEwREQifQ=="
+    },
+    {
+      "message": {
+        "Operation": "files-roots"
+      },
+      "base64": "AAAAG3siT3BlcmF0aW9uIjoiZmlsZXMtcm9vdHMifQ=="
+    },
+    {
+      "message": {
+        "Share": "00112233-4455-6677-8899-aabbccddeeff",
+        "Path": "folder/雪.bin",
+        "Size": 5368709123
+      },
+      "base64": "AAAAWnsiU2hhcmUiOiIwMDExMjIzMy00NDU1LTY2NzctODg5OS1hYWJiY2NkZGVlZmYiLCJQYXRoIjoiZm9sZGVyL+mbqi5iaW4iLCJTaXplIjo1MzY4NzA5MTIzfQ=="
+    },
+    {
+      "message": {
+        "Ok": true,
+        "Count": 2,
+        "Size": 10737418240
+      },
+      "base64": "AAAAKHsiT2siOnRydWUsIkNvdW50IjoyLCJTaXplIjoxMDczNzQxODI0MH0="
+    },
+    {
+      "message": {
+        "Name": "雪.bin",
+        "Folder": false,
+        "Size": 5368709123,
+        "Share": "00112233-4455-6677-8899-aabbccddeeff",
+        "Upload": true
+      },
+      "base64": "AAAAcHsiTmFtZSI6Iumbqi5iaW4iLCJGb2xkZXIiOmZhbHNlLCJTaXplIjo1MzY4NzA5MTIzLCJTaGFyZSI6IjAwMTEyMjMzLTQ0NTUtNjY3Ny04ODk5LWFhYmJjY2RkZWVmZiIsIlVwbG9hZCI6dHJ1ZX0="
+    },
+    {
+      "message": {
+        "Approved": true
+      },
+      "base64": "AAAAEXsiQXBwcm92ZWQiOnRydWV9"
+    },
+    {
+      "message": {
+        "Success": false,
+        "Name": ""
+      },
+      "base64": "AAAAG3siU3VjY2VzcyI6ZmFsc2UsIk5hbWUiOiIifQ=="
+    }
+  ]
+}

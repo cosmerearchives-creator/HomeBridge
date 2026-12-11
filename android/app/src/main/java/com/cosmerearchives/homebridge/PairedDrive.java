@@ -11,6 +11,7 @@ import java.util.*;
 import javax.net.ssl.*;
 import javax.security.auth.x500.X500Principal;
 import org.json.JSONObject;
+import static com.cosmerearchives.homebridge.HomeBridgeProtocol.*;
 
 final class PairedDrive implements FileSource {
     record Device(String address, String name, String pin) {}
@@ -65,12 +66,19 @@ final class PairedDrive implements FileSource {
         return keys;
     }
 
-    PairedDrive(Device device) throws Exception {
-        this.device = device;
+    private static KeyManager[] identityManagers() throws Exception {
         var factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         factory.init(identity(), null);
+        return factory.getKeyManagers();
+    }
+
+    PairedDrive(Device device) throws Exception { this(device, identityManagers()); }
+
+    // Package-local seam for JVM protocol tests; the app always uses AndroidKeyStore.
+    PairedDrive(Device device, KeyManager[] managers) throws Exception {
+        this.device = device;
         tls = SSLContext.getInstance("TLSv1.2");
-        tls.init(factory.getKeyManagers(), new TrustManager[]{new X509TrustManager() {
+        tls.init(managers, new TrustManager[]{new X509TrustManager() {
             public void checkClientTrusted(X509Certificate[] chain, String auth) throws java.security.cert.CertificateException {
                 throw new java.security.cert.CertificateException("Unexpected client certificate.");
             }
@@ -112,11 +120,9 @@ final class PairedDrive implements FileSource {
             byte[] remote = unhex(receive(input).getString("Nonce"));
             if (!MessageDigest.isEqual(hash(remote), unhex(challenge.getString("Commitment")))) throw new IOException("The pairing challenge changed.");
             String own = hex(hash(socket.getSession().getLocalCertificates()[0].getEncoded()));
-            String transcript = "HomeBridge nearby pairing v1|" + device.pin() + "|" + own + "|" + hex(nonce) + "|" + hex(remote);
-            long code = Integer.toUnsignedLong(java.nio.ByteBuffer.wrap(hash(transcript.getBytes(StandardCharsets.US_ASCII))).getInt()) % 100000000;
-            String digits = String.format(Locale.ROOT, "%08d", code);
+            String code = comparisonCode(device.pin(), own, nonce, remote);
             socket.setSoTimeout(0);
-            boolean allowed = approval.confirm(challenge.getString("Name"), digits.substring(0,4) + " " + digits.substring(4));
+            boolean allowed = approval.confirm(challenge.getString("Name"), code);
             send(output, new JSONObject().put("Approved", allowed));
             if (!allowed || !receive(input).getBoolean("Success")) throw new IOException("Pairing canceled.");
         }
@@ -207,31 +213,5 @@ final class PairedDrive implements FileSource {
         }
     }
 
-    private static JSONObject receive(DataInputStream input) throws Exception {
-        int size = input.readInt();
-        if (size <= 0 || size > 4096) throw new IOException("Invalid HomeBridge message.");
-        byte[] bytes = new byte[size];
-        input.readFully(bytes);
-        return new JSONObject(new String(bytes,StandardCharsets.UTF_8));
-    }
-    private static void send(DataOutputStream output,JSONObject message) throws Exception {
-        byte[] bytes = message.toString().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > 4096) throw new IOException("HomeBridge message is too large.");
-        output.writeInt(bytes.length);
-        output.write(bytes);
-        output.flush();
-    }
-    private static byte[] hash(byte[] data) throws NoSuchAlgorithmException { return MessageDigest.getInstance("SHA-256").digest(data); }
-    private static String hex(byte[] data) {
-        var result = new StringBuilder(data.length * 2);
-        for (byte b : data) result.append(String.format(Locale.ROOT,"%02X", b & 255));
-        return result.toString();
-    }
-    private static byte[] unhex(String value) throws IOException {
-        if (!value.matches("[0-9A-Fa-f]{64}")) throw new IOException("Invalid pairing nonce.");
-        byte[] result = new byte[32];
-        for(int i=0;i<32;i++) result[i]=(byte)Integer.parseInt(value.substring(i*2,i*2+2),16);
-        return result;
-    }
     @Override public void close() {}
 }

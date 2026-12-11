@@ -2,7 +2,7 @@ name: Android and Quest APK
 on:
   push:
     branches: [main, 'codex/**']
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'tests/protocol/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read

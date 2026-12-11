@@ -195,8 +195,7 @@ public sealed partial class MainWindow
             var target = SharePaths.Child(directory, entry.Name);
             if (entry.Folder)
             {
-                Directory.CreateDirectory(target);
-                SharePaths.CheckLocal(target);
+                SharePaths.CreateDirectory(directory, entry.Name);
                 foreach (var child in await _network.Browse(peer, id, relative, ct))
                     await Receive(child, id, Join(relative, child.Name), target, depth + 1);
             }

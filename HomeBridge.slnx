@@ -3,4 +3,5 @@
   <Project Path="src/HomeBridge.Service/HomeBridge.Service.csproj" />
   <Project Path="src/HomeBridge.Core/HomeBridge.Core.csproj" />
   <Project Path="tests/HomeBridge.Tests/HomeBridge.Tests.csproj" />
+  <Project Path="tests/HomeBridge.Interop/HomeBridge.Interop.csproj" />
 </Solution>

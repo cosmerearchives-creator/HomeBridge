@@ -37,54 +37,31 @@ public static class SharePaths
         }
     }
 
-    internal static string Resolve(string root, string relative)
+    public static void CreateDirectory(string root, string name)
     {
-        CheckLocal(root);
-        if (relative.Length == 0) return root;
-        if (relative.Length > 1024) throw new InvalidDataException("Path is too long.");
-        var result = root;
-        foreach (var name in relative.Split('/')) result = Child(result, name);
-        CheckLocal(result);
-        return result;
-    }
-
-    internal static string UploadTarget(string root, string relative)
-    {
-        CheckLocal(root);
-        if (!Directory.Exists(root) || relative.Length is 0 or > 1024) throw new InvalidDataException("Invalid upload destination.");
-        var segments = relative.Split('/');
-        // Validate the whole path before creating anything.
-        var validated = root;
-        foreach (var segment in segments) validated = Child(validated, segment);
-        var directory = root;
-        foreach (var segment in segments[..^1])
-        {
-            directory = Child(directory, segment);
-            Directory.CreateDirectory(directory);
-            CheckLocal(directory);
-        }
-        return validated;
+        using var directory = ContainedPath.Directory(root, name, create: true);
     }
 
     internal static async Task ReceiveNew(Stream source, string destination, long length, Func<bool> allowed,
         IProgress<long>? progress, CancellationToken ct)
     {
-        var directory = Path.GetDirectoryName(destination)!;
-        CheckLocal(directory);
-        var staging = Path.Combine(directory, $".homebridge-{Guid.NewGuid():N}.partial");
+        if (length is < 0 or > NetworkAgent.MaxFileSize) throw new InvalidDataException("Files must be at most 10 GiB.");
+        ct.ThrowIfCancellationRequested();
+        if (!allowed()) throw new AuthenticationException("Permission was revoked.");
+        using var target = ContainedPath.File(destination, "");
+        var staging = Path.Combine(Path.GetDirectoryName(target.Path)!, $".homebridge-{Guid.NewGuid():N}.partial");
+        await using var file = ContainedPath.CreateStaging(staging);
+        var committed = false;
         try
         {
-            await using (var file = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
-            {
-                await Copy(source, file, length, allowed, progress, ct);
-                await file.FlushAsync(ct);
-            }
+            await Copy(source, file, length, allowed, progress, ct);
+            await file.FlushAsync(ct);
             ct.ThrowIfCancellationRequested();
             if (!allowed()) throw new AuthenticationException("Permission was revoked.");
-            CheckLocal(directory);
-            File.Move(staging, destination, overwrite: false);
+            target.Commit(file.SafeFileHandle);
+            committed = true;
         }
-        finally { if (File.Exists(staging)) File.Delete(staging); }
+        finally { if (!committed) ContainedPath.Discard(file.SafeFileHandle); }
     }
 
     internal static async Task Copy(Stream source, Stream destination, long length, Func<bool> allowed,
@@ -138,8 +115,9 @@ public sealed partial class NetworkAgent
         switch (operation)
         {
             case "files-list":
-                var folder = SharePaths.Resolve(share.Path, request.Path);
-                var entries = Directory.EnumerateFileSystemEntries(folder)
+            {
+                using var folder = ContainedPath.Directory(share.Path, request.Path);
+                var entries = Directory.EnumerateFileSystemEntries(folder.Path)
                     .Where(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 &&
                         !Path.GetFileName(path).StartsWith(".homebridge-", StringComparison.OrdinalIgnoreCase))
                     .Take(MaxEntries + 1)
@@ -148,31 +126,38 @@ public sealed partial class NetworkAgent
                 if (entries.Length > MaxEntries || !Allowed()) return;
                 await SendEntries(tls, entries, ct);
                 break;
+            }
             case "files-get":
-                var source = SharePaths.Resolve(share.Path, request.Path);
-                if (Path.GetFileName(source).StartsWith(".homebridge-", StringComparison.OrdinalIgnoreCase)) return;
-                await using (var file = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true))
+            {
+                using var source = ContainedPath.File(share.Path, request.Path);
+                if (Path.GetFileName(source.Path).StartsWith(".homebridge-", StringComparison.OrdinalIgnoreCase)) return;
+                await using (var file = source.OpenRead())
                 {
                     if (file.Length > MaxFileSize || !Allowed()) return;
                     await Wire.Write(tls, new FileResponse(true, Size: file.Length), ct);
                     await SharePaths.Copy(file, tls, file.Length, Allowed, null, ct);
                 }
                 break;
+            }
             case "files-mkdir":
+            {
                 if (!share.Upload || !Allowed()) return;
-                var newFolder = SharePaths.UploadTarget(share.Path, request.Path);
-                Directory.CreateDirectory(newFolder);
-                SharePaths.CheckLocal(newFolder);
+                if (request.Path.Length == 0) return;
+                using var newFolder = ContainedPath.Directory(share.Path, request.Path, create: true);
                 await Wire.Write(tls, new FileResponse(true), ct);
                 break;
+            }
             case "files-put":
+            {
                 if (!share.Upload || request.Size is < 0 or > MaxFileSize) return;
-                var destination = SharePaths.UploadTarget(share.Path, request.Path);
-                if (File.Exists(destination) || Directory.Exists(destination) || !Allowed()) return;
+                if (request.Path.Length == 0) return;
+                using var destination = ContainedPath.File(share.Path, request.Path, createParents: true);
+                if (File.Exists(destination.Path) || Directory.Exists(destination.Path) || !Allowed()) return;
                 await Wire.Write(tls, new FileResponse(true), ct);
-                await SharePaths.ReceiveNew(tls, destination, request.Size, Allowed, null, ct);
+                await SharePaths.ReceiveNew(tls, destination.Path, request.Size, Allowed, null, ct);
                 await Wire.Write(tls, new FileResponse(true), ct);
                 break;
+            }
         }
     }
 
@@ -238,8 +223,8 @@ public sealed partial class NetworkAgent
 
     public async Task Upload(TrustedPeer peer, Guid share, string path, string source, IProgress<long>? progress, CancellationToken ct)
     {
-        SharePaths.CheckLocal(source);
-        await using var file = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        using var location = ContainedPath.File(source, "");
+        await using var file = location.OpenRead();
         if (file.Length > MaxFileSize) throw new InvalidDataException("Files must be at most 10 GiB.");
         await WithFileConnection(peer, "files-put", new(share, path, file.Length), async (stream, cancel) =>
         {
