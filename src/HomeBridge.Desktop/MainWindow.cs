@@ -43,6 +43,8 @@ public sealed partial class MainWindow : Window
         _network = new(_store, _settings, _identity);
         _network.ConfirmNearbyPairing = (prompt, ct) => PairingDialog.Confirm(this, prompt, ct);
         _network.EnablePairingPrompts();
+        _network.ChooseReceiveFolder = ChooseReceiveFolder;
+        _network.ReceiveStatus = message => Dispatcher.BeginInvoke(new Action(() => _receiveStatus.Text = message));
         Title = "HomeBridge";
         Width = 1150;
         Height = 780;

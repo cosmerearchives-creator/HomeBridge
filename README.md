@@ -122,10 +122,12 @@ Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs a
 
 ### Send files from Android to Windows
 
-1. On Windows, open HomeBridge and choose **Files → Allow uploads to folder**. Keep HomeBridge running on the same local network as your phone.
-2. In Android Files or Photos, select one or more files and tap **Share → HomeBridge**.
-3. Choose the PC. Confirm the matching code on both devices. On older or paused Windows builds, select **Devices → Allow pairing** first.
-4. Open an approved folder or subfolder, tap **Send … here**, and confirm the destination. Keep HomeBridge open until the transfer finishes.
+1. Open HomeBridge on Windows and connect both devices to the same local network.
+2. On Android, tap **My files → Open folder** and grant access to a folder. Tap files to select them and choose **Send to PC**. You can also use **Pick files** or choose **Share → HomeBridge** from Photos or another app.
+3. Choose the PC. Confirm the matching code on both devices for first-time pairing.
+4. On Windows, review the filenames and total size. **Accept** saves to the HomeBridge folder under your user profile’s Downloads directory. **Choose folder** lets you change that destination before accepting. **Decline** or waiting two minutes cancels the request. This grants no ongoing access to the folder.
+
+**My files** remembers the last folder when Android allows it. Hold a file to open, rename or share it. **New folder** and renaming require write permission from the file provider. For regular uploads to an existing share, open it under **HomeBridge PCs** and tap **Upload files**.
 
 The sending app must provide readable files with known sizes up to 10 GiB each. Existing files are kept. If a batch stops, you can choose a different destination in the same screen and retry only the remaining files. To copy in the other direction, share a folder on Windows and open **HomeBridge PCs** on Android to browse and save files.
 

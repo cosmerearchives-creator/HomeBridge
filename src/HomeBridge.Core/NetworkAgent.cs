@@ -104,6 +104,12 @@ public sealed partial class NetworkAgent(StateStore store, UserSettings settings
                     finally { _nearby.Exit(); }
                     return;
                 }
+                if (message.Operation == "files-offer-v1")
+                {
+                    timeout.CancelAfter(TimeSpan.FromHours(2));
+                    await ReceiveOffer(fingerprint, tls, ct);
+                    return;
+                }
                 if (message.Operation is "files-roots" or "files-list" or "files-get" or "files-put" or "files-mkdir")
                 {
                     if (!IsTrusted(fingerprint)) return;

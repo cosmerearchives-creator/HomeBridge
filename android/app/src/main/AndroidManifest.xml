@@ -15,6 +15,7 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_files" />
         </provider>
+        <activity android:name=".MyFilesActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".MainActivity" android:exported="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

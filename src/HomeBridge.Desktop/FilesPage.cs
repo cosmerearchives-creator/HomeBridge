@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     private UIElement FilesPage()
     {
         var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(_receiveStatus);
         panel.Children.Add(QuickSendPanel());
         panel.Children.Add(Label("Shared on this PC"));
         panel.Children.Add(new TextBlock { Text = "Shares are visible to paired PCs. Select a separate folder to allow incoming uploads. Existing files are never replaced.", TextWrapping = TextWrapping.Wrap });

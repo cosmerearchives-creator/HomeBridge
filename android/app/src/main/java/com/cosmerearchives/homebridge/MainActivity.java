@@ -27,7 +27,6 @@ public final class MainActivity extends Activity {
     private Button connectButton, scanButton, backButton;
     private boolean quest, busy;
     private List<Uri> sharedFiles = List.of();
-    private Button sendHere;
     private volatile java.util.concurrent.CompletableFuture<Boolean> pendingApproval;
     private NsdManager manager;
     private NsdManager.DiscoveryListener discovery;
@@ -111,10 +110,10 @@ public final class MainActivity extends Activity {
         if (!sharing) root.addView(toolbar);
         var pairedTools = new LinearLayout(this);
         pairedTools.addView(button("HomeBridge PCs", this::findHomeBridge), new LinearLayout.LayoutParams(0, -2, 1));
-        pairedTools.addView(button("Forget paired PCs", this::forgetHomeBridge), new LinearLayout.LayoutParams(0, -2, 1));
+        pairedTools.addView(button("My files", () -> { if (!busy) startActivity(new Intent(this, MyFilesActivity.class)); }), new LinearLayout.LayoutParams(0, -2, 1));
         pairedTools.addView(button("Tools", this::showTools), new LinearLayout.LayoutParams(0, -2, 1));
         if (sharing) {
-            root.addView(button("Choose another PC", this::findHomeBridge));
+            root.addView(button("Choose PC", this::findHomeBridge));
         } else root.addView(pairedTools);
         var workspace = new LinearLayout(this);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 640;
@@ -131,18 +130,10 @@ public final class MainActivity extends Activity {
         backButton = button("Up one level", () -> {
             if (!path.isEmpty()) browse(List.copyOf(path.subList(0, path.size() - 1)));
         });
-        main.addView(backButton);
-        if (sharing) {
-            int count = sharedFiles.size();
-            sendHere = button("Send " + count + (count == 1 ? " file" : " files") + " here", () -> {
-                if (busy || !(drive instanceof PairedDrive paired) || !paired.acceptsUploads(path)) return;
-                new AlertDialog.Builder(this).setTitle("Send to " + host + "?")
-                    .setMessage(count + (count == 1 ? " file" : " files") + " → " + String.join(" / ", path))
-                    .setPositiveButton("Send", (dialog, which) -> upload(sharedFiles))
-                    .setNegativeButton("Cancel", null).show();
-            });
-            main.addView(sendHere);
-        } else main.addView(button("Upload files", this::selectUploads));
+        if (!sharing) {
+            main.addView(backButton);
+            main.addView(button("Upload files", this::selectUploads));
+        }
         breadcrumb = label("", 20, true);
         main.addView(breadcrumb);
         directory = column(SURFACE);
@@ -159,7 +150,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         renderServers();
         renderFiles();
-        state(busy, busy ? "Working…" : sharing ? "Choose a PC and an upload folder." : "Find drives or connect by server name.");
+        state(busy, busy ? "Working…" : sharing ? "Choose a PC to request a transfer." : "Find drives or connect by server name.");
     }
 
     private void renderServers() {
@@ -171,10 +162,14 @@ public final class MainActivity extends Activity {
     private void renderFiles() {
         directory.removeAllViews();
         breadcrumb.setText(host == null ? "Shared files" : host + (path.isEmpty() ? "" : " / " + String.join(" / ", path)));
-        if (sharedFiles.isEmpty() && entries.isEmpty()) directory.addView(label(host == null ? "Connect to a network drive to browse its shares." : "This location is empty.", 15, false));
+        if (!sharedFiles.isEmpty()) {
+            int count = sharedFiles.size();
+            directory.addView(label("Send " + count + (count == 1 ? " file" : " files"), 22, true));
+            directory.addView(label("Choose a PC, then accept the transfer on its screen. You can pick a different save folder there.", 16, false));
+            return;
+        }
+        if (entries.isEmpty()) directory.addView(label(host == null ? "Connect to a network drive to browse its shares." : "This location is empty.", 15, false));
         for (var entry : entries) {
-            if (!sharedFiles.isEmpty() && (!entry.folder() || !(drive instanceof PairedDrive paired)
-                || (path.isEmpty() && !paired.acceptsUploads(List.of(entry.name()))))) continue;
             var row = button((entry.folder() ? "Folder  ·  " : "Save  ·  ") + entry.name(), () -> {
                 if (busy) return;
                 var next = new ArrayList<>(path);
@@ -186,17 +181,10 @@ public final class MainActivity extends Activity {
             row.setPadding(dp(14), 0, dp(14), 0);
             directory.addView(row);
         }
-        if (!sharedFiles.isEmpty() && directory.getChildCount() == 0) {
-            directory.addView(label(host == null ? "Select a HomeBridge PC."
-                : path.isEmpty() ? "On Windows, choose Files → Allow uploads to folder, then reconnect."
-                : "Ready to send to this folder.", 15, false));
-        }
     }
 
     private void state(boolean working, String message) {
         busy = working;
-        if (sendHere != null)
-            sendHere.setEnabled(!busy && drive instanceof PairedDrive paired && paired.acceptsUploads(path));
         status.setText(message);
         connectButton.setEnabled(!busy);
         scanButton.setEnabled(!busy);
@@ -293,6 +281,15 @@ public final class MainActivity extends Activity {
                     String name = "Android " + Build.MODEL;
                     candidate.pair(name.substring(0, Math.min(name.length(), 80)), this::approvePairing);
                     preferences.edit().putBoolean(peer, true).putBoolean(peer + ".ec", !legacy).apply();
+                }
+                if (!sharedFiles.isEmpty()) {
+                    publish(() -> {
+                        drive = candidate;
+                        host = device.name();
+                        renderFiles();
+                        requestTransfer(candidate, sharedFiles);
+                    });
+                    return;
                 }
                 var listing = candidate.browse(List.of());
                 if (drive != null) try { drive.close(); } catch (Exception ignored) {}
@@ -444,7 +441,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showTools() {
-        String[] options = {"Bulk rename", "Undo last rename", "Application launcher", "Find HomeBridge PCs", "Check for updates"};
+        String[] options = {"Bulk rename", "Undo last rename", "Application launcher", "Find HomeBridge PCs", "Check for updates", "Forget paired PCs"};
         new AlertDialog.Builder(this).setTitle("HomeBridge tools").setItems(options,(dialog,index) -> {
             switch (index) {
                 case 0 -> tools.chooseFiles();
@@ -452,14 +449,15 @@ public final class MainActivity extends Activity {
                 case 2 -> tools.launch();
                 case 3 -> findHomeBridge();
                 case 4 -> updates.check(true);
+                case 5 -> forgetHomeBridge();
             }
         }).setNegativeButton("Close",null).show();
     }
 
     private void selectUploads() {
         if (busy) return;
-        if (!(drive instanceof PairedDrive paired) || !paired.acceptsUploads(path)) {
-            status.setText("Open a HomeBridge share approved for uploads on the PC.");
+        if (!(drive instanceof PairedDrive)) {
+            status.setText("Choose a PC under HomeBridge PCs first.");
             return;
         }
         var intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -471,7 +469,55 @@ public final class MainActivity extends Activity {
     private void uploadSelected(Intent data) {
         var selected = SharedFiles.read(data);
         if (selected.isEmpty()) state(false, "Choose readable files from the system picker.");
+        else if (!busy && drive instanceof PairedDrive paired && !paired.acceptsUploads(path))
+            requestTransfer(paired, selected);
         else upload(selected);
+    }
+
+    private void requestTransfer(PairedDrive paired, List<Uri> selected) {
+        state(true, "Preparing files for " + host + "…");
+        worker.submit(() -> {
+            int[] completed = {0};
+            try {
+                var items = new ArrayList<FileOffer.Item>();
+                var resolver = getContentResolver();
+                String[] columns = {android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE};
+                for (var uri : selected) {
+                    try (var row = resolver.query(uri, columns, null, null, null)) {
+                        if (row == null || !row.moveToFirst()) throw new java.io.FileNotFoundException();
+                        int name = row.getColumnIndexOrThrow(columns[0]);
+                        int size = row.getColumnIndexOrThrow(columns[1]);
+                        if (row.isNull(name) || row.isNull(size)) throw new FileOffer.Refused("File name or size unavailable.");
+                        items.add(new FileOffer.Item(row.getString(name), row.getLong(size), () -> {
+                            publish(() -> status.setText("Sending file " + (completed[0] + 1) + " of " + selected.size() + " to " + host + "…"));
+                            return resolver.openInputStream(uri);
+                        }));
+                    }
+                }
+                publish(() -> status.setText("Waiting for " + host + " to accept…"));
+                paired.offer(items, count -> {
+                    completed[0] = count;
+                    publish(() -> status.setText(count + " of " + items.size() + " saved on " + host));
+                });
+                publish(() -> {
+                    state(false, "Sent to " + host);
+                    if (!sharedFiles.isEmpty()) {
+                        Toast.makeText(this, "Sent to " + host, Toast.LENGTH_LONG).show();
+                        setResult(RESULT_OK);
+                        finish();
+                    }
+                });
+            } catch (Exception ex) {
+                publish(() -> {
+                    if (!sharedFiles.isEmpty() && completed[0] > 0) {
+                        sharedFiles = List.copyOf(selected.subList(completed[0], selected.size()));
+                        renderFiles();
+                    }
+                    state(false, ex instanceof FileOffer.Refused ? ex.getMessage()
+                        : completed[0] + " of " + selected.size() + " saved. Check file access and the PC connection.");
+                });
+            }
+        });
     }
 
     private void upload(List<Uri> selected) {
@@ -506,18 +552,7 @@ public final class MainActivity extends Activity {
             } catch (Exception ex) {
                 int sent = completed;
                 publish(() -> {
-                    if (!sharedFiles.isEmpty()) {
-                        sharedFiles = List.copyOf(selected.subList(sent, selected.size()));
-                        layout();
-                    }
                     state(false, sent + " of " + selected.size() + " sent. Check file access, size, connection and duplicate names.");
-                });
-                return;
-            }
-            if (!sharedFiles.isEmpty()) {
-                publish(() -> {
-                    Toast.makeText(this, "Sent to " + host, Toast.LENGTH_LONG).show();
-                    finish();
                 });
                 return;
             }
@@ -546,6 +581,7 @@ public final class MainActivity extends Activity {
         var approval = pendingApproval;
         if (approval != null) approval.complete(false);
         stopDiscovery();
+        if (drive instanceof PairedDrive paired) paired.cancelOffer();
         worker.submit(() -> { if (drive != null) try { drive.close(); } catch (Exception ignored) {} });
         worker.shutdown();
         updates.close();

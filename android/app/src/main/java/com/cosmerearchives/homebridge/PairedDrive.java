@@ -209,6 +209,24 @@ final class PairedDrive implements FileSource {
         }
     }
 
+    private volatile SSLSocket activeOffer;
+    private volatile boolean closed;
+    void cancelOffer() {
+        closed = true;
+        var socket = activeOffer;
+        if (socket != null) try { socket.close(); } catch (IOException ignored) {}
+    }
+
+    void offer(List<FileOffer.Item> items, java.util.function.IntConsumer saved) throws Exception {
+        try (var socket = connect()) {
+            activeOffer = socket;
+            if (closed) throw new InterruptedIOException();
+            socket.setSoTimeout(140000);
+            FileOffer.sendBatch(new DataInputStream(socket.getInputStream()),
+                new DataOutputStream(socket.getOutputStream()), items, saved);
+        } finally { activeOffer = null; }
+    }
+
     boolean acceptsUploads(List<String> path) { return !path.isEmpty() && writable.contains(path.get(0)); }
 
     void upload(List<String> folder, String name, InputStream source, long size, java.util.function.LongConsumer progress) throws Exception {
