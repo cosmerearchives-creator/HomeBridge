@@ -60,8 +60,7 @@ public sealed partial class MainWindow
                     RemoveShares([System.IO.Path.GetFullPath(path)]);
                     break;
                 case { Verb: "send", Path: { } path }:
-                    _pendingExplorerSend.Add(path);
-                    _fileStatus.Text = "Choose a paired PC, open its upload folder, then click Send Explorer selection.";
+                    StageSend([path]);
                     break;
             }
         }

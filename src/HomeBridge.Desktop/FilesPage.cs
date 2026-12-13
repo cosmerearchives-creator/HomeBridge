@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private readonly ListBox _remote = new() { Height = 230, SelectionMode = SelectionMode.Extended, DisplayMemberPath = nameof(SharedEntry.Name) };
     private readonly TextBlock _fileStatus = new() { TextWrapping = TextWrapping.Wrap };
     private Guid _remoteRoot;
+    private string _remoteName = "";
     private string _remotePath = "";
     private bool _remoteUpload;
     private CancellationTokenSource? _fileOperation;
@@ -21,6 +22,7 @@ public sealed partial class MainWindow
     private UIElement FilesPage()
     {
         var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(QuickSendPanel());
         panel.Children.Add(Label("Shared on this PC"));
         panel.Children.Add(new TextBlock { Text = "Shares are visible to paired PCs. Select a separate folder to allow incoming uploads. Existing files are never replaced.", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(_shares);
@@ -40,7 +42,7 @@ public sealed partial class MainWindow
         }), FileAction("Open folder", async (peer, ct) =>
         {
             if (_remote.SelectedItem is not SharedEntry { Folder: true } item) throw new InvalidOperationException("Select a folder.");
-            if (_remoteRoot == default) { _remoteRoot = item.Share; _remoteUpload = item.Upload; }
+            if (_remoteRoot == default) { _remoteName = item.Name; _remoteRoot = item.Share; _remoteUpload = item.Upload; }
             else _remotePath = Join(_remotePath, item.Name);
             await ShowRemote(peer, ct);
         }), FileAction("Back", async (peer, ct) =>
@@ -66,7 +68,7 @@ public sealed partial class MainWindow
             if (_remote.SelectedItem is not SharedEntry { Folder: true } item) return;
             await RunFile(async (peer, ct) =>
             {
-                if (_remoteRoot == default) { _remoteRoot = item.Share; _remoteUpload = item.Upload; }
+                if (_remoteRoot == default) { _remoteName = item.Name; _remoteRoot = item.Share; _remoteUpload = item.Upload; }
                 else _remotePath = Join(_remotePath, item.Name);
                 await ShowRemote(peer, ct);
             });
@@ -74,12 +76,10 @@ public sealed partial class MainWindow
         panel.Children.Add(_remote);
         panel.Children.Add(Row(FileAction("Download selected…", DownloadSelected), FileAction("Upload files…", (peer, ct) => UploadSelected(peer, false, ct)),
             FileAction("Upload folder…", (peer, ct) => UploadSelected(peer, true, ct)), Action("Cancel transfer", () => _fileOperation?.Cancel())));
-        panel.Children.Add(FileAction("Send Explorer selection", async (peer, ct) =>
+        panel.Children.Add(FileAction("Send queued items to open folder", async (peer, ct) =>
         {
-            var paths = _pendingExplorerSend.ToArray();
-            if (paths.Length == 0) throw new InvalidOperationException("Select Send to Computer in Windows Explorer first.");
-            await UploadPaths(peer, paths, ct);
-            foreach (var path in paths) _pendingExplorerSend.Remove(path);
+            if (!_remoteUpload || _remoteRoot == default) throw new InvalidOperationException("Open an approved upload folder first.");
+            await SendQueued(peer, _remoteRoot, _remotePath, _remoteName, _fileStatus, ct);
         }));
         panel.Children.Add(_fileStatus);
         RefreshShares();
@@ -166,7 +166,7 @@ public sealed partial class MainWindow
 
     private static string Join(string folder, string name) => folder.Length == 0 ? name : folder + "/" + name;
 
-    private IProgress<long> TransferProgress(string name)
+    private IProgress<long> TransferProgress(string name, TextBlock? status = null)
     {
         var elapsed = Stopwatch.StartNew();
         var next = TimeSpan.Zero;
@@ -174,7 +174,7 @@ public sealed partial class MainWindow
         {
             if (elapsed.Elapsed < next) return;
             next = elapsed.Elapsed.Add(TimeSpan.FromMilliseconds(250));
-            _fileStatus.Text = $"{name}   {bytes / 1048576d:F1} MB   {bytes / 1048576d / Math.Max(0.1, elapsed.Elapsed.TotalSeconds):F1} MB/s";
+            (status ?? _fileStatus).Text = $"{name}   {bytes / 1048576d:F1} MB   {bytes / 1048576d / Math.Max(0.1, elapsed.Elapsed.TotalSeconds):F1} MB/s";
         });
     }
 
@@ -223,14 +223,13 @@ public sealed partial class MainWindow
             if (picker.ShowDialog(this) != true) return;
             sources = picker.FileNames;
         }
-        await UploadPaths(peer, sources, ct);
+        await UploadPaths(peer, sources, _remoteRoot, _remotePath, _fileStatus, ct);
     }
 
-    private async Task UploadPaths(TrustedPeer peer, string[] sources, CancellationToken ct)
+    private async Task UploadPaths(TrustedPeer peer, string[] sources, Guid share, string path,
+        TextBlock status, CancellationToken ct, Action<string>? completed = null)
     {
-        if (!_remoteUpload || _remoteRoot == default) throw new InvalidOperationException("Open an upload-enabled folder on the other PC first.");
-        var share = _remoteRoot;
-        var path = _remotePath;
+        if (share == default) throw new InvalidOperationException("Choose an approved upload folder.");
         var count = 0;
         async Task Send(string source, string relative, int depth)
         {
@@ -244,9 +243,13 @@ public sealed partial class MainWindow
                     await Send(child, Join(relative, Path.GetFileName(child)), depth + 1);
             }
             else
-                await _network.Upload(peer, share, relative, source, TransferProgress(Path.GetFileName(source)), ct);
+                await _network.Upload(peer, share, relative, source, TransferProgress(Path.GetFileName(source), status), ct);
         }
-        foreach (var source in sources) await Send(source, Join(path, Path.GetFileName(source.TrimEnd('\\'))), 0);
-        _fileStatus.Text = "Upload complete.";
+        foreach (var source in sources)
+        {
+            await Send(source, Join(path, Path.GetFileName(source.TrimEnd('\\'))), 0);
+            completed?.Invoke(source);
+        }
+        status.Text = $"Upload complete on {peer.Name}.";
     }
 }

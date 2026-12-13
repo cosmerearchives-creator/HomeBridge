@@ -98,7 +98,13 @@ Install this version on both Windows PCs and open HomeBridge. On a trusted Priva
 
 Open **Files** to share specific files or folders. A share grants all currently paired PCs read access. To receive uploads, explicitly choose **Allow uploads to folder**. Select a paired PC and **Open shared files** to browse, download, or upload to an approved destination. Multi-file and folder transfers keep existing files. If a duplicate or network error stops a transfer, completed files remain and unfinished files are discarded where possible. Shared files stay in place when you add or remove a share. Transfers support local fixed drives and skip links and junctions. The file size limit is 10 GiB.
 
-Windows 11 Explorer commands appear under **Show more options**. Send to Computer stages an item in HomeBridge for you to choose the paired PC and upload folder. Use the HomeBridge file picker for selecting multiple files at once.
+### Send from one Windows PC to another
+
+1. Pair the computers once in **Devices**. On the receiving PC, choose **Files → Allow uploads to folder**. Keep HomeBridge running on both PCs.
+2. Right-click a file or folder in Explorer and choose **Show more options → Send to Computer (HomeBridge)**. For a batch, drop files and folders onto **Send to a PC** in the Files tab or choose **Add files**.
+3. Review the queue, choose a PC and upload folder, then click **Send** and confirm. Use **Refresh PCs** if the other PC changed addresses or just started sharing. For a subfolder, browse to it under **Shared by a paired PC** and choose **Send queued items to open folder**.
+
+Completed items leave the queue. If a transfer stops, remove any unwanted items and send the remainder. A partially sent folder may need a different destination because existing files are kept. The queue lasts until you exit HomeBridge. To send in both directions, enable an upload folder on each PC.
 
 **Devices → Diagnose** checks the network profile, discovery service, active firewall rules, UDP replies and paired connections. **Diagnose & repair** requests confirmation and Windows administrator approval before restoring HomeBridge's service and Private-network rules. It then repeats the checks. Use the standard Program Files installation for repair.
 
@@ -111,6 +117,15 @@ Download HomeBridge-Android.apk from the newest Android preview on the [Releases
 
 Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs and NAS devices do not advertise this service. Use Connect with a hostname or IPv4 address and, if needed, the share name. Browse folders and save files through the device's system file picker. The server account controls access. HomeBridge keeps credentials in memory for the current session. The explorer uses signed SMB 2/3 sessions. For folders shared through HomeBridge itself, tap HomeBridge PCs, select the Windows PC, and approve the matching code on both devices. Browse and save paired files, or upload selected files to a folder approved for uploads on the PC.
 
+
+### Send files from Android to Windows
+
+1. On Windows, open HomeBridge and choose **Files → Allow uploads to folder**. Keep HomeBridge running on the same local network as your phone.
+2. In Android Files or Photos, select one or more files and tap **Share → HomeBridge**.
+3. Choose the PC. For first-time pairing, enable **Allow pairing** under **Devices** on Windows and confirm the matching code on both devices.
+4. Open an approved folder or subfolder, tap **Send … here**, and confirm the destination. Keep HomeBridge open until the transfer finishes.
+
+The sending app must provide readable files with known sizes up to 10 GiB each. Existing files are kept. If a batch stops, you can choose a different destination in the same screen and retry only the remaining files. To copy in the other direction, share a folder on Windows and open **HomeBridge PCs** on Android to browse and save files.
 
 ## Local file-sharing development
 

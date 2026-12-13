@@ -26,6 +26,8 @@ public final class MainActivity extends Activity {
     private TextView status, breadcrumb;
     private Button connectButton, scanButton, backButton;
     private boolean quest, busy;
+    private List<Uri> sharedFiles = List.of();
+    private Button sendHere;
     private volatile java.util.concurrent.CompletableFuture<Boolean> pendingApproval;
     private NsdManager manager;
     private NsdManager.DiscoveryListener discovery;
@@ -41,7 +43,17 @@ public final class MainActivity extends Activity {
         boolean headset = Build.MANUFACTURER.equalsIgnoreCase("oculus")
             || Build.MODEL.toLowerCase(java.util.Locale.ROOT).startsWith("quest");
         quest = getPreferences(0).getBoolean("quest", headset);
+        String action = getIntent().getAction();
+        if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            sharedFiles = SharedFiles.read(getIntent());
+            if (sharedFiles.isEmpty()) {
+                Toast.makeText(this, "Share files or photos with HomeBridge.", Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+        }
         layout();
+        if (!sharedFiles.isEmpty()) findHomeBridge();
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -93,12 +105,15 @@ public final class MainActivity extends Activity {
         });
         for (var item : new Button[]{connectButton, scanButton, mode})
             toolbar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(toolbar);
+        boolean sharing = !sharedFiles.isEmpty();
+        if (!sharing) root.addView(toolbar);
         var pairedTools = new LinearLayout(this);
         pairedTools.addView(button("HomeBridge PCs", this::findHomeBridge), new LinearLayout.LayoutParams(0, -2, 1));
         pairedTools.addView(button("Forget paired PCs", this::forgetHomeBridge), new LinearLayout.LayoutParams(0, -2, 1));
         pairedTools.addView(button("Tools", this::showTools), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(pairedTools);
+        if (sharing) {
+            root.addView(button("Choose another PC", this::findHomeBridge));
+        } else root.addView(pairedTools);
         var workspace = new LinearLayout(this);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 640;
         workspace.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -108,14 +123,24 @@ public final class MainActivity extends Activity {
         var serverScroll = new ScrollView(this);
         serverScroll.addView(serverList);
         sidebar.addView(serverScroll, new LinearLayout.LayoutParams(-1, wide ? 0 : dp(88), wide ? 1 : 0));
-        workspace.addView(sidebar, wide ? new LinearLayout.LayoutParams(dp(230), -1)
+        if (!sharing) workspace.addView(sidebar, wide ? new LinearLayout.LayoutParams(dp(230), -1)
             : new LinearLayout.LayoutParams(-1, -2));
         var main = column(SURFACE);
         backButton = button("Up one level", () -> {
             if (!path.isEmpty()) browse(List.copyOf(path.subList(0, path.size() - 1)));
         });
         main.addView(backButton);
-        main.addView(button("Upload files", this::selectUploads));
+        if (sharing) {
+            int count = sharedFiles.size();
+            sendHere = button("Send " + count + (count == 1 ? " file" : " files") + " here", () -> {
+                if (busy || !(drive instanceof PairedDrive paired) || !paired.acceptsUploads(path)) return;
+                new AlertDialog.Builder(this).setTitle("Send to " + host + "?")
+                    .setMessage(count + (count == 1 ? " file" : " files") + " → " + String.join(" / ", path))
+                    .setPositiveButton("Send", (dialog, which) -> upload(sharedFiles))
+                    .setNegativeButton("Cancel", null).show();
+            });
+            main.addView(sendHere);
+        } else main.addView(button("Upload files", this::selectUploads));
         breadcrumb = label("", 20, true);
         main.addView(breadcrumb);
         directory = column(SURFACE);
@@ -132,7 +157,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         renderServers();
         renderFiles();
-        state(busy, busy ? "Working…" : "Find drives or connect by server name.");
+        state(busy, busy ? "Working…" : sharing ? "Choose a PC and an upload folder." : "Find drives or connect by server name.");
     }
 
     private void renderServers() {
@@ -144,8 +169,10 @@ public final class MainActivity extends Activity {
     private void renderFiles() {
         directory.removeAllViews();
         breadcrumb.setText(host == null ? "Shared files" : host + (path.isEmpty() ? "" : " / " + String.join(" / ", path)));
-        if (entries.isEmpty()) directory.addView(label(host == null ? "Connect to a network drive to browse its shares." : "This location is empty.", 15, false));
+        if (sharedFiles.isEmpty() && entries.isEmpty()) directory.addView(label(host == null ? "Connect to a network drive to browse its shares." : "This location is empty.", 15, false));
         for (var entry : entries) {
+            if (!sharedFiles.isEmpty() && (!entry.folder() || !(drive instanceof PairedDrive paired)
+                || (path.isEmpty() && !paired.acceptsUploads(List.of(entry.name()))))) continue;
             var row = button((entry.folder() ? "Folder  ·  " : "Save  ·  ") + entry.name(), () -> {
                 if (busy) return;
                 var next = new ArrayList<>(path);
@@ -157,10 +184,17 @@ public final class MainActivity extends Activity {
             row.setPadding(dp(14), 0, dp(14), 0);
             directory.addView(row);
         }
+        if (!sharedFiles.isEmpty() && directory.getChildCount() == 0) {
+            directory.addView(label(host == null ? "Select a HomeBridge PC."
+                : path.isEmpty() ? "On Windows, choose Files → Allow uploads to folder, then reconnect."
+                : "Ready to send to this folder.", 15, false));
+        }
     }
 
     private void state(boolean working, String message) {
         busy = working;
+        if (sendHere != null)
+            sendHere.setEnabled(!busy && drive instanceof PairedDrive paired && paired.acceptsUploads(path));
         status.setText(message);
         connectButton.setEnabled(!busy);
         scanButton.setEnabled(!busy);
@@ -423,36 +457,63 @@ public final class MainActivity extends Activity {
     }
 
     private void uploadSelected(Intent data) {
+        var selected = SharedFiles.read(data);
+        if (selected.isEmpty()) state(false, "Choose readable files from the system picker.");
+        else upload(selected);
+    }
+
+    private void upload(List<Uri> selected) {
         if (busy || !(drive instanceof PairedDrive paired) || !paired.acceptsUploads(path)) return;
-        var selected = new ArrayList<Uri>();
-        var clip = data.getClipData();
-        if (clip != null) {
-            for (int i = 0; i < clip.getItemCount(); i++) selected.add(clip.getItemAt(i).getUri());
-        } else if (data.getData() != null) selected.add(data.getData());
-        if (selected.isEmpty()) return;
         var folder = List.copyOf(path);
         state(true, "Uploading…");
         worker.submit(() -> {
+            int completed = 0;
             try {
                 for (Uri uri : selected) {
+                    int index = completed + 1;
+                    publish(() -> status.setText("Sending file " + index + " of " + selected.size() + "…"));
                     String[] columns = {android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE};
                     try (var metadata = getContentResolver().query(uri, columns, null, null, null);
                          var input = getContentResolver().openInputStream(uri)) {
-                        if (metadata == null || !metadata.moveToFirst() || metadata.isNull(1) || input == null)
+                        if (metadata == null || !metadata.moveToFirst() || input == null)
                             throw new java.io.IOException("Cannot read the selected file and its size.");
+                        int name = metadata.getColumnIndexOrThrow(columns[0]);
+                        int size = metadata.getColumnIndexOrThrow(columns[1]);
+                        if (metadata.isNull(name) || metadata.isNull(size))
+                            throw new java.io.IOException("Missing file name or size.");
                         long[] last = {0};
-                        paired.upload(folder, metadata.getString(0), input, metadata.getLong(1), bytes -> {
+                        paired.upload(folder, metadata.getString(name), input, metadata.getLong(size), bytes -> {
                             long now = android.os.SystemClock.elapsedRealtime();
                             if (now - last[0] < 300) return;
                             last[0] = now;
-                            publish(() -> status.setText("Uploaded " + (bytes / 1024) + " KB…"));
+                            publish(() -> status.setText("File " + index + " of " + selected.size() + " · " + (bytes / 1024) + " KB…"));
                         });
                     }
+                    completed++;
                 }
+            } catch (Exception ex) {
+                int sent = completed;
+                publish(() -> {
+                    if (!sharedFiles.isEmpty()) {
+                        sharedFiles = List.copyOf(selected.subList(sent, selected.size()));
+                        layout();
+                    }
+                    state(false, sent + " of " + selected.size() + " sent. Check file access, size, connection and duplicate names.");
+                });
+                return;
+            }
+            if (!sharedFiles.isEmpty()) {
+                publish(() -> {
+                    Toast.makeText(this, "Sent to " + host, Toast.LENGTH_LONG).show();
+                    finish();
+                });
+                return;
+            }
+            try {
                 var listing = paired.browse(folder);
                 publish(() -> { entries = listing; renderFiles(); state(false, "Upload complete."); });
             } catch (Exception ex) {
-                publish(() -> state(false, "Upload stopped. Check the share permissions and duplicate names. Completed files are kept."));
+                publish(() -> state(false, "Upload complete. Reopen the folder to refresh."));
             }
         });
     }
