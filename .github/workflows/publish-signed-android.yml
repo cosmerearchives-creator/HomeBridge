@@ -1,0 +1,23 @@
+name: Publish locally signed Android preview 8
+on:
+  push:
+    branches: [release/android-preview-8]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed Android package
+        run: |
+          echo "ae589d1a3f9580b77581a0bb0a6a86368ffa792b18d1e5a39a295e7b1a474658  HomeBridge-Android.apk" | sha256sum -c
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-preview-8 HomeBridge-Android.apk --target 237e70dac6c5787dbfc76d360b35037b1a269996 --prerelease --latest=false --title "HomeBridge Android Preview 8" --notes "Open My files to browse a phone folder and send selected files directly to a paired PC. Windows prompts you to accept, choose another folder or decline. Update Windows HomeBridge as well to receive these requests. Existing Android previews 6 and 7 can update through Tools → Check for updates."
