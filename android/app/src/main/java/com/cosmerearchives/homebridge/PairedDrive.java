@@ -106,25 +106,38 @@ final class PairedDrive implements FileSource {
         } catch (Exception ex) { socket.close(); throw ex; }
     }
 
-    void pair(Approval approval) throws Exception {
+    static final class PairingRefused extends IOException {
+        PairingRefused(String message) { super(message); }
+    }
+
+    boolean stillPaired() throws Exception {
+        try (var socket = connect()) {
+            send(new DataOutputStream(socket.getOutputStream()), new JSONObject().put("Operation", "ping"));
+            return receive(new DataInputStream(socket.getInputStream())).getBoolean("Success");
+        }
+    }
+
+    void pair(Approval approval) throws Exception { pair("HomeBridge Android", approval); }
+
+    void pair(String deviceName, Approval approval) throws Exception {
         try (var socket = connect()) {
             var input = new DataInputStream(socket.getInputStream());
             var output = new DataOutputStream(socket.getOutputStream());
             byte[] nonce = new byte[32];
             RANDOM.nextBytes(nonce);
             send(output, new JSONObject().put("Operation", "pair-nearby-v1")
-                .put("Name", "HomeBridge Android").put("Token", hex(hash(nonce))));
+                .put("Name", deviceName).put("Token", hex(hash(nonce))));
             var challenge = receive(input);
-            if (!challenge.has("Commitment")) throw new IOException("Choose Allow pairing on the Windows PC.");
+            if (!challenge.has("Commitment")) throw new PairingRefused("Pairing unavailable. Wait 15 seconds and retry, or choose Devices → Allow pairing on an older or paused PC.");
             send(output, new JSONObject().put("Nonce", hex(nonce)));
             byte[] remote = unhex(receive(input).getString("Nonce"));
             if (!MessageDigest.isEqual(hash(remote), unhex(challenge.getString("Commitment")))) throw new IOException("The pairing challenge changed.");
             String own = hex(hash(socket.getSession().getLocalCertificates()[0].getEncoded()));
             String code = comparisonCode(device.pin(), own, nonce, remote);
-            socket.setSoTimeout(0);
+            socket.setSoTimeout(120000);
             boolean allowed = approval.confirm(challenge.getString("Name"), code);
             send(output, new JSONObject().put("Approved", allowed));
-            if (!allowed || !receive(input).getBoolean("Success")) throw new IOException("Pairing canceled.");
+            if (!allowed || !receive(input).getBoolean("Success")) throw new PairingRefused("Pairing declined or canceled. Both devices must approve the same code.");
         }
     }
 

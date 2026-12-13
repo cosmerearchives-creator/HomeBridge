@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private NsdManager.DiscoveryListener discovery;
     private FileSource drive;
     private final LocalTools tools = new LocalTools(this);
+    private final AndroidUpdates updates = new AndroidUpdates(this);
     private String host;
     private List<String> path = List.of();
     private List<String> pendingSave;
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity {
         }
         layout();
         if (!sharedFiles.isEmpty()) findHomeBridge();
+        else if (state == null) updates.check(false);
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -282,8 +284,10 @@ public final class MainActivity extends Activity {
         worker.submit(() -> {
             try {
                 var candidate = new PairedDrive(device);
-                if (!getPreferences(0).getBoolean("peer." + device.pin(), false)) {
-                    candidate.pair(this::approvePairing);
+                if (!getPreferences(0).getBoolean("peer." + device.pin(), false) || !candidate.stillPaired()) {
+                    publish(() -> status.setText("Requesting pairing on " + device.name() + "…"));
+                    String name = "Android " + Build.MODEL;
+                    candidate.pair(name.substring(0, Math.min(name.length(), 80)), this::approvePairing);
                     getPreferences(0).edit().putBoolean("peer." + device.pin(), true).apply();
                 }
                 var listing = candidate.browse(List.of());
@@ -297,7 +301,12 @@ public final class MainActivity extends Activity {
                     state(false, "Connected to " + device.name());
                 });
             } catch (Exception ex) {
-                publish(() -> state(false, "Could not open HomeBridge shares. On the PC, enable Allow pairing and confirm the matching code. If trust was revoked, forget paired PCs in the app."));
+                String problem = ex instanceof PairedDrive.PairingRefused ? ex.getMessage()
+                    : ex instanceof java.net.SocketTimeoutException || ex instanceof java.util.concurrent.TimeoutException
+                        ? "Connection timed out. Try again and check both screens."
+                    : ex instanceof javax.net.ssl.SSLException ? "Could not verify the PC. Rediscover it and check the clocks on both devices."
+                    : "Could not open shared files. Check that HomeBridge is running on the same network and try again.";
+                publish(() -> state(false, problem));
             }
         });
     }
@@ -307,15 +316,16 @@ public final class MainActivity extends Activity {
         pendingApproval = answer;
         try {
             runOnUiThread(() -> {
-                if (isDestroyed()) { answer.complete(false); return; }
-                new AlertDialog.Builder(this).setTitle("Pair with " + name)
+                if (isDestroyed() || isFinishing() || answer.isDone()) { answer.complete(false); return; }
+                var prompt = new AlertDialog.Builder(this).setTitle("Pair with " + name)
                     .setMessage("Compare this code on both devices and approve only if they match.\n\n" + code)
                     .setPositiveButton("Codes match", (dialog, which) -> answer.complete(true))
                     .setNegativeButton("Cancel", (dialog, which) -> answer.complete(false))
                     .setOnCancelListener(dialog -> answer.complete(false)).show();
+                answer.whenComplete((value, error) -> runOnUiThread(prompt::dismiss));
             });
-            return answer.get();
-        } finally { pendingApproval = null; }
+            return answer.get(115, java.util.concurrent.TimeUnit.SECONDS);
+        } finally { answer.complete(false); pendingApproval = null; }
     }
 
     private void credentials(String suggested) {
@@ -396,6 +406,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == 803) { updates.install(true); return; }
         if (request == LocalTools.RENAME) {
             if (result == RESULT_OK && data != null) tools.rename(data);
             return;
@@ -433,13 +444,14 @@ public final class MainActivity extends Activity {
     }
 
     private void showTools() {
-        String[] options = {"Bulk rename", "Undo last rename", "Application launcher", "Find HomeBridge PCs"};
+        String[] options = {"Bulk rename", "Undo last rename", "Application launcher", "Find HomeBridge PCs", "Check for updates"};
         new AlertDialog.Builder(this).setTitle("HomeBridge tools").setItems(options,(dialog,index) -> {
             switch (index) {
                 case 0 -> tools.chooseFiles();
                 case 1 -> tools.undo();
                 case 2 -> tools.launch();
                 case 3 -> findHomeBridge();
+                case 4 -> updates.check(true);
             }
         }).setNegativeButton("Close",null).show();
     }
@@ -536,6 +548,7 @@ public final class MainActivity extends Activity {
         stopDiscovery();
         worker.submit(() -> { if (drive != null) try { drive.close(); } catch (Exception ignored) {} });
         worker.shutdown();
+        updates.close();
         super.onDestroy();
     }
 }

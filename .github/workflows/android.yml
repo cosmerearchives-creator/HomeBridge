@@ -20,12 +20,12 @@ jobs:
           gradle-version: '8.9'
       - name: Test and build Android APK
         working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: HomeBridge-Android-Preview
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
   publish:
     if: github.ref == 'refs/heads/main'
@@ -37,11 +37,30 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HomeBridge-Android-Preview
+      - name: Sign with the persistent HomeBridge key
+        id: signing
+        env:
+          KEYSTORE: ${{ secrets.HOMEBRIDGE_ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.HOMEBRIDGE_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE" || -z "$PASSWORD" ]]; then
+            echo "::warning::No signing credentials. The unsigned artifact requires manual signing before publication."
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/homebridge.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" sign --ks "$key" --ks-key-alias homebridge --ks-pass env:PASSWORD --out HomeBridge-Android.apk app-release-unsigned.apk
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Publish sideload preview
+        if: steps.signing.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          mv app-debug.apk HomeBridge-Android.apk
           tag="android-preview-$GITHUB_RUN_NUMBER"
-          gh release create "$tag" HomeBridge-Android.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "HomeBridge Android Preview $GITHUB_RUN_NUMBER" --notes "Sideload preview for Android and Meta Quest. Includes an SMB file explorer and a Quest panel layout. Debug signing is specific to this build, so remove a previous preview before installing if the device reports a signing mismatch."
+          gh release create "$tag" HomeBridge-Android.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "HomeBridge Android Preview $GITHUB_RUN_NUMBER" --notes "Sideload preview for Android and Meta Quest. Includes incoming pairing requests and automatic update checks. Older debug builds may need a one-time uninstall and re-pair."

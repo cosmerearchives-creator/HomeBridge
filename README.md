@@ -113,7 +113,9 @@ The Windows discovery service continues operating after HomeBridge exits. Pairin
 
 ## Android and Meta Quest
 
-Download HomeBridge-Android.apk from the newest Android preview on the [Releases page](https://github.com/cosmerearchives-creator/HomeBridge/releases). Android previews use CI debug signing. If a later APK reports a signing mismatch, uninstall the previous preview before sideloading. For Quest development installs, use adb install with the APK and open HomeBridge from Unknown Sources.
+Download HomeBridge-Android.apk from the newest Android preview on the [Releases page](https://github.com/cosmerearchives-creator/HomeBridge/releases). Android checks GitHub for updates at launch, at most once per day. Use **Tools → Check for updates** to check immediately. Approve the download and Android installation prompt. If prompted, allow HomeBridge to install updates from this source. The app checks the size, SHA-256 digest, package, version and signing certificate before handing the update to Android.
+
+Previews through Android 5 used temporary debug keys. To move to the permanent key, download the new APK first. If Android reports a signature conflict, uninstall the old app, install the new APK and pair again. Uninstalling removes local settings and pairing keys. Forget the old phone entry in Windows Devices. For Quest development installs, use adb install with the APK and open HomeBridge from Unknown Sources.
 
 Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs and NAS devices do not advertise this service. Use Connect with a hostname or IPv4 address and, if needed, the share name. Browse folders and save files through the device's system file picker. The server account controls access. HomeBridge keeps credentials in memory for the current session. The explorer uses signed SMB 2/3 sessions. For folders shared through HomeBridge itself, tap HomeBridge PCs, select the Windows PC, and approve the matching code on both devices. Browse and save paired files, or upload selected files to a folder approved for uploads on the PC.
 
@@ -122,7 +124,7 @@ Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs a
 
 1. On Windows, open HomeBridge and choose **Files → Allow uploads to folder**. Keep HomeBridge running on the same local network as your phone.
 2. In Android Files or Photos, select one or more files and tap **Share → HomeBridge**.
-3. Choose the PC. For first-time pairing, enable **Allow pairing** under **Devices** on Windows and confirm the matching code on both devices.
+3. Choose the PC. Confirm the matching code on both devices. On older or paused Windows builds, select **Devices → Allow pairing** first.
 4. Open an approved folder or subfolder, tap **Send … here**, and confirm the destination. Keep HomeBridge open until the transfer finishes.
 
 The sending app must provide readable files with known sizes up to 10 GiB each. Existing files are kept. If a batch stops, you can choose a different destination in the same screen and retry only the remaining files. To copy in the other direction, share a folder on Windows and open **HomeBridge PCs** on Android to browse and save files.
