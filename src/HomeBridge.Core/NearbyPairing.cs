@@ -39,15 +39,31 @@ public sealed class NearbyPairingWindow
     private bool _open;
     private int _attempts;
     private bool _busy;
-    public void Open() { lock (_gate) { _open = true; _attempts = 0; } }
-    public void Close() { lock (_gate) _open = false; }
+    private bool _promptOnRequest;
+    private long _nextPrompt;
+    public void EnablePrompts()
+    {
+        lock (_gate) { _promptOnRequest = true; _open = false; _nextPrompt = 0; }
+    }
+    public void Open() { lock (_gate) { _promptOnRequest = false; _open = true; _attempts = 0; } }
+    public void Close() { lock (_gate) { _open = false; _promptOnRequest = false; } }
     public bool TryEnter()
     {
         lock (_gate)
         {
-            if (_busy || !_open || _attempts >= 5) return false;
+            if (_busy) return false;
+            if (_promptOnRequest)
+            {
+                var now = Environment.TickCount64;
+                if (now < _nextPrompt) return false;
+                _nextPrompt = now + 15000;
+                _busy = true;
+                return true;
+            }
+            if (!_open || _attempts >= 5) return false;
             _attempts++; _busy = true; return true;
         }
     }
+    public void Paired() { lock (_gate) _open = false; }
     public void Exit() { lock (_gate) _busy = false; }
 }

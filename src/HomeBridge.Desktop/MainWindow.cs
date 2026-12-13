@@ -42,6 +42,7 @@ public sealed partial class MainWindow : Window
         _identity = Identity.Load(_store);
         _network = new(_store, _settings, _identity);
         _network.ConfirmNearbyPairing = (prompt, ct) => PairingDialog.Confirm(this, prompt, ct);
+        _network.EnablePairingPrompts();
         Title = "HomeBridge";
         Width = 1150;
         Height = 780;

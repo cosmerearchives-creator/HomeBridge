@@ -15,6 +15,14 @@ public sealed partial class NetworkAgent(StateStore store, UserSettings settings
     private readonly NearbyPairingWindow _nearby = new();
     private CancellationTokenSource? _nearbyWindow;
     public Func<PairingPrompt, CancellationToken, Task<bool>>? ConfirmNearbyPairing { get; set; }
+    // Only interactive hosts opt in. Each request still requires both code approvals.
+    public void EnablePairingPrompts()
+    {
+        if (ConfirmNearbyPairing is null) throw new InvalidOperationException("A pairing dialog is required.");
+        CloseNearbyPairing();
+        _nearbyWindow = new CancellationTokenSource();
+        _nearby.EnablePrompts();
+    }
     public void OpenNearbyPairing()
     {
         if (!Running) throw new InvalidOperationException("Turn on nearby devices first.");
@@ -89,7 +97,7 @@ public sealed partial class NetworkAgent(StateStore store, UserSettings settings
                     var window = _nearbyWindow;
                     if (window is null || ConfirmNearbyPairing is null || !_nearby.TryEnter()) { await Wire.Write(tls, new Reply(false), ct); return; }
                     try {
-                        timeout.CancelAfter(Timeout.InfiniteTimeSpan);
+                        timeout.CancelAfter(TimeSpan.FromMinutes(2));
                         using var consent = CancellationTokenSource.CreateLinkedTokenSource(ct, window.Token);
                         await AcceptNearby(fingerprint, ((IPEndPoint)client.Client.RemoteEndPoint!).Address.ToString(), message, tls, consent.Token);
                     }
@@ -124,7 +132,7 @@ public sealed partial class NetworkAgent(StateStore store, UserSettings settings
     }
     private async Task AcceptNearby(string peerPin, string address, Message message, Stream stream, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(message.Name) || message.Name.Length > 80 || message.Token is null || message.Token.Length != 64 || !message.Token.All(Uri.IsHexDigit))
+        if (string.IsNullOrWhiteSpace(message.Name) || message.Name.Length > 80 || message.Name.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format) || message.Token is null || message.Token.Length != 64 || !message.Token.All(Uri.IsHexDigit))
             throw new InvalidDataException("Invalid nearby pairing request.");
         var nonce = RandomNumberGenerator.GetBytes(32);
         await Wire.Write(stream, new PairingChallenge(PairingComparison.Commit(nonce), settings.DeviceName), ct);
@@ -139,7 +147,7 @@ public sealed partial class NetworkAgent(StateStore store, UserSettings settings
         ct.ThrowIfCancellationRequested();
         if (localApproved && remote.Approved) SavePeer(peerPin, message.Name, address);
         await Wire.Write(stream, new Reply(localApproved && remote.Approved, settings.DeviceName), ct);
-        if (localApproved && remote.Approved) CloseNearbyPairing();
+        if (localApproved && remote.Approved) _nearby.Paired();
     }
     public async Task PairNearby(DiscoveredDevice device, Func<PairingPrompt, CancellationToken, Task<bool>> confirm, CancellationToken cancel)
     {

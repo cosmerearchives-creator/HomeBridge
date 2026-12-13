@@ -17,6 +17,23 @@ public sealed class ComparisonTests
         Assert.NotEqual(code, PairingComparison.Code(y, x, a, b));
         Assert.NotEqual(code, PairingComparison.Code(x, y, b, a));
     }
+    [Fact] public void IncomingPromptsRequireOptInAndRespectStopAndCooldown()
+    {
+        var window = new NearbyPairingWindow();
+        Assert.False(window.TryEnter());
+        window.EnablePrompts();
+        Assert.True(window.TryEnter());
+        Assert.False(window.TryEnter());
+        window.Exit();
+        Assert.False(window.TryEnter());
+        window.Close();
+        Assert.False(window.TryEnter());
+        window.Open();
+        Assert.True(window.TryEnter());
+        window.Paired();
+        window.Exit();
+        Assert.False(window.TryEnter());
+    }
     [Fact] public void PairingWindowRequiresExplicitOpeningAndLimitsConcurrentAttempts()
     {
         var window = new NearbyPairingWindow();
@@ -30,6 +47,36 @@ public sealed class ComparisonTests
 [Collection("Network")]
 public sealed class NearbyPairingTests
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task IncomingDeviceCanRequestMatchingWithoutOpeningPairing(bool pcYes, bool phoneYes)
+    {
+        using var hostDir = new Scratch(); using var clientDir = new Scratch();
+        var hs = new StateStore(hostDir.Path); var cs = new StateStore(clientDir.Path);
+        using var hi = Identity.Load(hs); using var ci = Identity.Load(cs);
+        var local = new UserSettings();
+        var phone = new UserSettings { DeviceName = "Android A15" };
+        await using var host = new NetworkAgent(hs, local, hi);
+        await using var client = new NetworkAgent(cs, phone, ci);
+        PairingPrompt? request = null;
+        string? phoneCode = null;
+        host.ConfirmNearbyPairing = (prompt, _) => { request = prompt; return Task.FromResult(pcYes); };
+        host.EnablePairingPrompts();
+        host.Start();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var error = await Record.ExceptionAsync(() => client.PairNearby(new("127.0.0.1", "PC", Identity.Fingerprint(hi)),
+            (prompt, _) => { phoneCode = prompt.Code; return Task.FromResult(phoneYes); }, deadline.Token));
+        Assert.Equal("Android A15", request?.Name);
+        Assert.NotNull(phoneCode);
+        Assert.Equal(request!.Code, phoneCode);
+        if (pcYes && phoneYes) Assert.Null(error);
+        else Assert.IsType<AuthenticationException>(error);
+        Assert.Equal(pcYes && phoneYes, host.IsTrusted(Identity.Fingerprint(ci)));
+        Assert.Equal(pcYes && phoneYes, client.IsTrusted(Identity.Fingerprint(hi)));
+    }
+
     [Fact] public async Task ClosingPairingWindowCancelsPendingApprovalWithoutSavingTrust()
     {
         using var hostDir = new Scratch(); using var clientDir = new Scratch();

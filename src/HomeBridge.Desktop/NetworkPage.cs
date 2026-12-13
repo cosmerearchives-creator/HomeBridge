@@ -77,7 +77,7 @@ public sealed partial class MainWindow
     {
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(Label("Pair computers on your private network"));
-        panel.Children.Add(new TextBlock { Text = "Open HomeBridge on both PCs. Click Allow pairing on the receiving PC, then select it and click Pair on this PC. Compare the code on both screens.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "Select this PC from Android or another PC to request pairing. Compare the code on both screens. Stop accepting pairing silences requests until you allow pairing again or restart.", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(Row(NetworkAction("Find nearby PCs", async () =>
         {
             var devices = await Discover();
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         {
             _network.Start();
             _network.OpenNearbyPairing();
-            _networkStatus.Text = "Ready to pair. Select this PC on the other computer. Use Stop accepting pairing to close pairing.";
+            _networkStatus.Text = "Ready for one pairing. Select this PC on the other device and compare codes.";
             return Task.CompletedTask;
         }), Action("Stop accepting pairing", _network.CloseNearbyPairing)));
         panel.Children.Add(_nearby);
