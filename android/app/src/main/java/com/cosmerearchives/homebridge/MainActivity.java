@@ -283,12 +283,16 @@ public final class MainActivity extends Activity {
         state(true, "Connecting to " + device.name() + "…");
         worker.submit(() -> {
             try {
-                var candidate = new PairedDrive(device);
-                if (!getPreferences(0).getBoolean("peer." + device.pin(), false) || !candidate.stillPaired()) {
+                var preferences = getPreferences(0);
+                String peer = "peer." + device.pin();
+                boolean remembered = preferences.getBoolean(peer, false);
+                boolean legacy = remembered && !preferences.getBoolean(peer + ".ec", false);
+                var candidate = new PairedDrive(device, legacy);
+                if (!remembered || !candidate.stillPaired()) {
                     publish(() -> status.setText("Requesting pairing on " + device.name() + "…"));
                     String name = "Android " + Build.MODEL;
                     candidate.pair(name.substring(0, Math.min(name.length(), 80)), this::approvePairing);
-                    getPreferences(0).edit().putBoolean("peer." + device.pin(), true).apply();
+                    preferences.edit().putBoolean(peer, true).putBoolean(peer + ".ec", !legacy).apply();
                 }
                 var listing = candidate.browse(List.of());
                 if (drive != null) try { drive.close(); } catch (Exception ignored) {}
@@ -301,11 +305,7 @@ public final class MainActivity extends Activity {
                     state(false, "Connected to " + device.name());
                 });
             } catch (Exception ex) {
-                String problem = ex instanceof PairedDrive.PairingRefused ? ex.getMessage()
-                    : ex instanceof java.net.SocketTimeoutException || ex instanceof java.util.concurrent.TimeoutException
-                        ? "Connection timed out. Try again and check both screens."
-                    : ex instanceof javax.net.ssl.SSLException ? "Could not verify the PC. Rediscover it and check the clocks on both devices."
-                    : "Could not open shared files. Check that HomeBridge is running on the same network and try again.";
+                String problem = PairedDrive.connectionProblem(ex);
                 publish(() -> state(false, problem));
             }
         });

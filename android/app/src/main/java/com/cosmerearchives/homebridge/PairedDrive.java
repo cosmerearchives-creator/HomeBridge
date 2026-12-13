@@ -1,7 +1,5 @@
 package com.cosmerearchives.homebridge;
 
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +7,6 @@ import java.security.*;
 import java.security.cert.X509Certificate;
 import java.util.*;
 import javax.net.ssl.*;
-import javax.security.auth.x500.X500Principal;
 import org.json.JSONObject;
 import static com.cosmerearchives.homebridge.HomeBridgeProtocol.*;
 
@@ -51,28 +48,11 @@ final class PairedDrive implements FileSource {
         return new ArrayList<>(found.values());
     }
 
-    private static KeyStore identity() throws Exception {
-        KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
-        keys.load(null);
-        if (!keys.containsAlias("HomeBridge identity")) {
-            var generator = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
-            generator.initialize(new KeyGenParameterSpec.Builder("HomeBridge identity", KeyProperties.PURPOSE_SIGN)
-                .setKeySize(2048).setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
-                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
-                .setCertificateSubject(new X500Principal("CN=HomeBridge Android"))
-                .setCertificateNotAfter(new Date(System.currentTimeMillis() + 315360000000L)).build());
-            generator.generateKeyPair();
-        }
-        return keys;
+    PairedDrive(Device device, boolean legacy) throws Exception {
+        this(device, new KeyManager[]{PhoneIdentity.load(legacy)});
     }
 
-    private static KeyManager[] identityManagers() throws Exception {
-        var factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        factory.init(identity(), null);
-        return factory.getKeyManagers();
-    }
-
-    PairedDrive(Device device) throws Exception { this(device, identityManagers()); }
+    static final class PinMismatch extends java.security.cert.CertificateException {}
 
     // Package-local seam for JVM protocol tests; the app always uses AndroidKeyStore.
     PairedDrive(Device device, KeyManager[] managers) throws Exception {
@@ -87,21 +67,53 @@ final class PairedDrive implements FileSource {
                 chain[0].checkValidity();
                 try {
                     if (!device.pin().equals(hex(hash(chain[0].getEncoded()))))
-                        throw new java.security.cert.CertificateException("The device identity changed.");
+                        throw new PinMismatch();
                 } catch (NoSuchAlgorithmException e) { throw new java.security.cert.CertificateException(e); }
             }
             public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
         }}, RANDOM);
     }
 
+    static String connectionProblem(Exception failure) {
+        if (failure instanceof PairingRefused) return failure.getMessage();
+        Throwable cause = failure;
+        for (int i = 0; i < 12 && cause != null; i++, cause = cause.getCause()) {
+            if (cause instanceof PinMismatch)
+                return "The PC certificate differs from its discovery reply. Connection blocked. Rediscover the PC.";
+            if (cause instanceof java.security.cert.CertificateExpiredException)
+                return "The PC certificate has expired. Check the dates on both devices.";
+            if (cause instanceof java.security.cert.CertificateNotYetValidException)
+                return "The PC certificate is not valid yet. Check the dates on both devices.";
+            if (cause instanceof SocketTimeoutException || cause instanceof java.util.concurrent.TimeoutException)
+                return "Connection timed out. Try again and check both screens.";
+            if (cause instanceof InvalidKeyException || cause instanceof KeyStoreException
+                || cause instanceof SignatureException || cause instanceof ProviderException)
+                return "Android could not use its pairing key (" + cause.getClass().getSimpleName() + "). Restart the phone and retry.";
+            if (cause instanceof ConnectException)
+                return "PC unreachable. Open HomeBridge on the PC and check Devices → Diagnose.";
+        }
+        if (failure instanceof SSLException)
+            return "Secure connection failed (" + failure.getClass().getSimpleName()
+                + "). Check the Windows HomeBridge version and retry.";
+        return "Could not open shared files (" + failure.getClass().getSimpleName()
+            + "). Check that HomeBridge is running on the same network.";
+    }
+
     private SSLSocket connect() throws Exception {
         InetAddress address = InetAddress.getByName(device.address());
         if (!(address instanceof Inet4Address) || !address.isSiteLocalAddress()) throw new IOException("Choose a local PC.");
+        return handshake(address, PORT);
+    }
+
+    SSLSocket handshake(InetAddress address, int port) throws Exception {
         var socket = (SSLSocket)tls.getSocketFactory().createSocket();
         try {
             socket.setSoTimeout(15000);
-            socket.connect(new InetSocketAddress(address, PORT), 5000);
+            socket.connect(new InetSocketAddress(address, port), 5000);
             socket.startHandshake();
+            var certificates = socket.getSession().getLocalCertificates();
+            if (certificates == null || certificates.length == 0)
+                throw new InvalidKeyException("No phone certificate selected.");
             return socket;
         } catch (Exception ex) { socket.close(); throw ex; }
     }
