@@ -1,0 +1,23 @@
+name: Publish locally signed Android preview 6
+on:
+  push:
+    branches: [release/android-preview-6]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed Android package
+        run: |
+          echo "cbc2e5ef6dc004fd5264de2761496246b8d684667752e47022afe72f49efd9df  HomeBridge-Android.apk" | sha256sum -c
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-preview-6 HomeBridge-Android.apk --target e060c62b71707214cbf6df5f1bc7016e8f322619 --prerelease --latest=false --title "HomeBridge Android Preview 6" --notes "Request pairing directly from a nearby Windows PC and compare the code on both screens. HomeBridge checks for verified updates at launch once a day. Use Tools → Check for updates for a manual check. This preview introduces a persistent signing key. If Android refuses to update an older debug preview, uninstall it, install preview 6 and pair again. Uninstalling clears HomeBridge settings and pairing keys."
