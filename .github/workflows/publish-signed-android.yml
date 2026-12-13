@@ -1,0 +1,23 @@
+name: Publish locally signed Android preview 7
+on:
+  push:
+    branches: [release/android-preview-7]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed Android package
+        run: |
+          echo "08b94d63d45f7a5d7ac3744497294fa6486759bc3eb1139cea703a98899c1c12  HomeBridge-Android.apk" | sha256sum -c
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-preview-7 HomeBridge-Android.apk --target df853bfc166783a762fee8f1672698a41596626e --prerelease --latest=false --title "HomeBridge Android Preview 7" --notes "Improves Android client certificate selection and TLS signing for new pairings with Windows. Keeps existing paired identities and checks the PC fingerprint. Connection errors now distinguish certificate date and identity failures. Update directly from preview 6 through Tools → Check for updates."
