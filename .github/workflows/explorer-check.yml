@@ -21,7 +21,7 @@ jobs:
           gradle-version: '8.9'
       - name: Compile
         working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: GITHUB_RUN_NUMBER=10 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Test archive formats and launch Explorer on Android 14
         working-directory: android
         run: |
