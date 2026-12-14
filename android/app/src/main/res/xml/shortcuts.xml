@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="files" android:shortcutShortLabel="@string/files_shortcut"
+        android:icon="@android:drawable/ic_menu_agenda">
+        <intent android:action="com.cosmerearchives.homebridge.BROWSE"
+            android:targetPackage="com.cosmerearchives.homebridge"
+            android:targetClass="com.cosmerearchives.homebridge.MainActivity" />
+    </shortcut>
+</shortcuts>

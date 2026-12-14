@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 plugins { id 'com.android.application' version '8.7.3' }
 
 android {
@@ -6,6 +7,7 @@ android {
     defaultConfig {
         applicationId 'com.cosmerearchives.homebridge'
         minSdk 29
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
         versionName '0.1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '1')
@@ -23,6 +25,7 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
     implementation 'eu.agno3.jcifs:jcifs-ng:2.1.10'
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }
@@ -39,3 +42,23 @@ tasks.register('writeInteropClasspath') {
         output.text = testTask.classpath.asPath
     }
 }
+
+// 1.1.7 ships libarchive 3.8.8. Only the Java 11 binding and API 21+ native
+// readers are used here. The full AAR targets a newer resource toolchain.
+configurations { archiveDistribution }
+dependencies { archiveDistribution 'me.zhanghai.android.libarchive:library:1.1.7@aar' }
+def readers = layout.buildDirectory.dir('generated/archiveReaders')
+def unpackReaders = tasks.register('unpackArchiveReaders', Sync) {
+    from({
+        def aar = configurations.archiveDistribution.singleFile
+        def hash = MessageDigest.getInstance('SHA-256').digest(aar.bytes).encodeHex().toString()
+        if (hash != '060587bbec1b6b79f8b1fd02eebfbe638174d7889a6c3cfd6ce3f34b5da4d46b')
+            throw new GradleException('Unexpected Android archive library digest')
+        zipTree(aar)
+    })
+    include 'classes.jar', 'jni/**/*.so'
+    into readers
+}
+dependencies { implementation files(readers.map { it.file('classes.jar') }).builtBy(unpackReaders) }
+android.sourceSets.main.jniLibs.srcDir(readers.map { it.dir('jni') })
+tasks.named('preBuild').configure { dependsOn unpackReaders }

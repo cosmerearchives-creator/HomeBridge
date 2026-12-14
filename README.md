@@ -120,14 +120,22 @@ Previews through Android 5 used temporary debug keys. To move to the permanent k
 Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs and NAS devices do not advertise this service. Use Connect with a hostname or IPv4 address and, if needed, the share name. Browse folders and save files through the device's system file picker. The server account controls access. HomeBridge keeps credentials in memory for the current session. The explorer uses signed SMB 2/3 sessions. For folders shared through HomeBridge itself, tap HomeBridge PCs, select the Windows PC, and approve the matching code on both devices. Browse and save paired files, or upload selected files to a folder approved for uploads on the PC.
 
 
+### Android file explorer
+
+Open **My files** in HomeBridge, or long-press the launcher icon and tap **My files**. Choose **Browse phone storage** to grant Android’s All files access for the primary shared storage. This includes Downloads, DCIM, Pictures and Documents. Android still protects other apps’ private data. **Choose a folder only** keeps the more limited Android folder-picker view available without this permission.
+
+- Tap a folder to enter, tap a path segment to jump up, or use the back and forward arrows. **Quick access** pins the current folder. Search filters the current folder. **View** switches between grid and details, changes sorting and toggles hidden items.
+- Hold an item or use its checkbox to select it. Swipe the command bar for more actions. **Copy** or **Cut** starts a transfer. Open the destination and choose **Paste**. Existing names are protected. A failed batch can leave completed or partially copied items. Confirmed deletion is permanent and includes folder contents.
+- In phone storage, tap a ZIP, RAR or 7Z file and choose where to extract it. Choose a new folder name. HomeBridge uses libarchive locally and leaves the original intact. Encrypted and split archives and some compression variants are unsupported. Extraction rejects links and unsafe paths and is limited to 20,000 entries and 16 GiB of output, subject to available space. Third-party notices are in the APK under `assets/archive-notices.txt`.
+
 ### Send files from Android to Windows
 
 1. Open HomeBridge on Windows and connect both devices to the same local network.
-2. On Android, tap **My files → Open folder** and grant access to a folder. Tap files to select them and choose **Send to PC**. You can also use **Pick files** or choose **Share → HomeBridge** from Photos or another app.
+2. On Android, open **My files**, hold a file to select it, select any additional files and choose **Send to PC**. You can also choose **Share → HomeBridge** from Photos or another app.
 3. Choose the PC. Confirm the matching code on both devices for first-time pairing.
 4. On Windows, review the filenames and total size. **Accept** saves to the HomeBridge folder under your user profile’s Downloads directory. **Choose folder** lets you change that destination before accepting. **Decline** or waiting two minutes cancels the request. This grants no ongoing access to the folder.
 
-**My files** remembers the last folder when Android allows it. Hold a file to open, rename or share it. **New folder** and renaming require write permission from the file provider. For regular uploads to an existing share, open it under **HomeBridge PCs** and tap **Upload files**.
+**My files** remembers the last folder when Android allows it. The limited folder-picker view requires write permission from the file provider to rename and create folders. For regular uploads to an existing share, open it under **HomeBridge PCs** and tap **Upload files**.
 
 The sending app must provide readable files with known sizes up to 10 GiB each. Existing files are kept. If a batch stops, you can choose a different destination in the same screen and retry only the remaining files. To copy in the other direction, share a folder on Windows and open **HomeBridge PCs** on Android to browse and save files.
 
