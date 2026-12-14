@@ -31,7 +31,12 @@ jobs:
           df -h /
           timeout 150 sdkmanager "system-images;android-34;google_apis;x86_64" "emulator" > /tmp/sdk.log
           tail -c 300 /tmp/sdk.log
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k "system-images;android-34;google_apis;x86_64" --device pixel_4
+          avdmanager list avd
+          export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" -name test.ini -path "*/avd/*" -print -quit)")"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-metrics -gpu swiftshader -memory 2048 -no-snapshot -partition-size 2048 > /tmp/emulator.log 2>&1 &
           pid=$!
           trap 'tail -45 /tmp/emulator.log' EXIT
