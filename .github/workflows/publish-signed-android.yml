@@ -1,0 +1,23 @@
+name: Publish locally signed Android preview 11
+on:
+  push:
+    branches: [release/android-preview-11]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed Android package
+        run: |
+          echo "b26f05352da33fcec58bbd63f4efb38654abaef0b5b0dfa4aa93c463c383ae69  HomeBridge-Android.apk" | sha256sum -c
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-preview-11 HomeBridge-Android.apk --target a2ce89bf9d09e35843b972d70ad117329b6c128b --prerelease --latest=false --title "HomeBridge Android Preview 11" --notes "My files shows video thumbnails with a play badge and photo covers on folders. Grid covers rotate through up to three photos while idle. Use View → Stop cycling folder photos to keep the covers still. Update through Tools → Check for updates."
