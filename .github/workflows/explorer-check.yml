@@ -21,7 +21,7 @@ jobs:
           gradle-version: '8.9'
       - name: Compile
         working-directory: android
-        run: GITHUB_RUN_NUMBER=10 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: GITHUB_RUN_NUMBER=11 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Test archive formats and launch Explorer on Android 14
         working-directory: android
         run: |
@@ -84,6 +84,14 @@ jobs:
           for n in range(154): shutil.copy('/tmp/'+photos[n%len(photos)]+'.jpg',f'/tmp/Camera/IMG_{n:04d}.jpg')
           PY
           adb push /tmp/Camera /sdcard/DCIM/
+          mkdir -p /tmp/Travel /tmp/Empty /tmp/Family
+          cp /tmp/Camera/IMG_000{1,2,3}.jpg /tmp/Travel/
+          cp /tmp/Camera/IMG_000{4,5,6}.jpg /tmp/Family/
+          adb push /tmp/Travel /tmp/Family /tmp/Empty /sdcard/DCIM/
+          sudo apt-get update -qq
+          sudo apt-get install -qy ffmpeg
+          ffmpeg -loglevel error -loop 1 -i /tmp/Camera/IMG_0008.jpg -t 2 -pix_fmt yuv420p /tmp/Lake.mp4
+          adb push /tmp/Lake.mp4 /sdcard/DCIM/
           python3 - <<'PY'
           import subprocess, time, xml.etree.ElementTree as ET, re
           def adb(*args):
@@ -103,9 +111,19 @@ jobs:
               time.sleep(1)
               open('/tmp/'+name+'.png','wb').write(adb('exec-out','screencap','-p'))
           tap('DCIM')
-          tap('Camera')
           tap('View')
           tap('Grid view')
+          time.sleep(2)
+          shot('covers')
+          time.sleep(8)
+          shot('cycled')
+          tap('View')
+          tap('Stop cycling folder photos')
+          time.sleep(2)
+          shot('static')
+          time.sleep(10)
+          shot('still')
+          tap('Camera')
           shot('photos')
           ui=dump()
           x,y,r,b=rect(ui,'IMG_0000.jpg')
@@ -134,6 +152,10 @@ jobs:
           path: |
             /tmp/explorer.png
             /tmp/photos.png
+            /tmp/covers.png
+            /tmp/cycled.png
+            /tmp/static.png
+            /tmp/still.png
             /tmp/selected.png
             /tmp/reverse.png
             /tmp/test.log

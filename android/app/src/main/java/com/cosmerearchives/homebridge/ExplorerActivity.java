@@ -28,6 +28,7 @@ public final class ExplorerActivity extends Activity {
     private final Set<Path> selected = new LinkedHashSet<>();
     private final ArrayList<Item> items = new ArrayList<>(), visible = new ArrayList<>();
     private List<Path> clipboard = List.of();
+    private boolean cycle, scrolling, resumed;
     private boolean cut, extracting, grid, hidden, descending, busy, ready;
     private int sort, version;
     private Path folder = root;
@@ -87,6 +88,7 @@ public final class ExplorerActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getPreferences(0);
+        cycle = prefs.getBoolean("cycle", true);
         grid = prefs.getBoolean("grid", false);
         hidden = prefs.getBoolean("hidden", false);
         sort = prefs.getInt("sort", 0);
@@ -100,6 +102,7 @@ public final class ExplorerActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         if (!granted()) { ready = false; welcome(); }
         else if (!ready) { ready = true; layout(); load(); }
         else if (!busy) load();
@@ -160,6 +163,10 @@ public final class ExplorerActivity extends Activity {
         view.setVerticalSpacing(dp(1));
         view.setPadding(dp(6), dp(4), dp(6), dp(4));
         view.setAdapter(adapter);
+        view.setOnScrollListener(new AbsListView.OnScrollListener() {
+            public void onScrollStateChanged(AbsListView list, int state) { scrolling = state != SCROLL_STATE_IDLE; }
+            public void onScroll(AbsListView list, int first, int count, int total) {}
+        });
         view.setOnItemClickListener((p, v, i, id) -> {
             if (busy) return;
             Item entry = visible.get(i);
@@ -271,12 +278,19 @@ public final class ExplorerActivity extends Activity {
     }
     private void viewOptions() {
         String[] options = {grid ? "Details view" : "Grid view", "Sort by name", "Sort by type", "Sort by size", "Sort by date modified",
-            descending ? "Ascending order" : "Descending order", hidden ? "Hide hidden files" : "Show hidden files"};
+            descending ? "Ascending order" : "Descending order", hidden ? "Hide hidden files" : "Show hidden files",
+            cycle ? "Stop cycling folder photos" : "Cycle folder photos"};
         new AlertDialog.Builder(this).setTitle("View and sort").setItems(options, (d, i) -> {
             if (i == 0) grid = !grid;
             else if (i < 5) sort = i - 1;
             else if (i == 5) descending = !descending;
-            else hidden = !hidden;
+            else if (i == 6) hidden = !hidden;
+            else {
+                cycle = !cycle;
+                prefs.edit().putBoolean("cycle", cycle).apply();
+                adapter.notifyDataSetChanged();
+                return;
+            }
             prefs.edit().putBoolean("grid", grid).putInt("sort", sort).putBoolean("descending", descending)
                 .putBoolean("hidden", hidden).apply();
             selected.clear();
@@ -464,19 +478,30 @@ public final class ExplorerActivity extends Activity {
             var tile = new FrameLayout(ExplorerActivity.this);
             var icon = new FileIcon(item);
             int size = dp(grid ? 96 : 44);
-            int iconSize = dp(grid ? 54 : 38);
+            int iconSize = item.directory ? size : dp(grid ? 54 : 38);
             tile.addView(icon, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
-            if (!item.directory && switch (extension(item.name)) {
-                case "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "bmp" -> true;
-                default -> false;
-            }) {
+            String ext = extension(item.name);
+            boolean video = !item.directory && PreviewFiles.video(ext);
+            if (item.directory || video || PreviewFiles.photo(ext)) {
                 var image = new ImageView(ExplorerActivity.this);
-                image.setBackground(surface(Color.TRANSPARENT, 7));
+                image.setBackground(surface(Color.TRANSPARENT, item.directory ? 3 : 7));
                 image.setClipToOutline(true);
                 image.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-                previews.bind(image, item.file, item.date, item.size, size);
-                tile.addView(image, new FrameLayout.LayoutParams(-1, -1));
-                // The underlying file icon remains visible until decoding succeeds.
+                var placement = new FrameLayout.LayoutParams(-1, -1);
+                if (item.directory) placement.setMargins(size/10, size/3, size/10, size/5);
+                tile.addView(image, placement);
+                previews.bind(image, item.file, item.date, item.size, size, video, item.directory,
+                    item.directory && grid && cycle, rotating -> resumed && !busy && !scrolling
+                        && (!rotating || selected.isEmpty()) && view.range == null && hasWindowFocus());
+                if (video) {
+                    var play = text("▶", grid ? 14 : 10, WHITE);
+                    play.setGravity(Gravity.CENTER);
+                    play.setBackground(surface(0xbb142333, 14));
+                    int diameter = dp(grid ? 26 : 16);
+                    var badge = new FrameLayout.LayoutParams(diameter, diameter, Gravity.BOTTOM | Gravity.START);
+                    badge.setMargins(dp(3), 0, 0, dp(3));
+                    tile.addView(play, badge);
+                }
             }
             row.addView(tile, size, size);
             var captions = box(true);
@@ -716,6 +741,7 @@ public final class ExplorerActivity extends Activity {
     }
     @Override protected void onPause() {
         if (view != null) view.finishRange();
+        resumed = false;
         super.onPause();
     }
     @Override protected void onDestroy() { previews.close(); disk.shutdownNow(); super.onDestroy(); }
