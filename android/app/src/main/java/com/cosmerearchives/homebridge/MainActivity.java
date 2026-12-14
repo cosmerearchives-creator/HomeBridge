@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
         if (!sharing) root.addView(toolbar);
         var pairedTools = new LinearLayout(this);
         pairedTools.addView(button("HomeBridge PCs", this::findHomeBridge), new LinearLayout.LayoutParams(0, -2, 1));
-        pairedTools.addView(button("My files", () -> { if (!busy) startActivity(new Intent(this, MyFilesActivity.class)); }), new LinearLayout.LayoutParams(0, -2, 1));
+        pairedTools.addView(button("My files", () -> { if (!busy) startActivity(new Intent(this, ExplorerActivity.class)); }), new LinearLayout.LayoutParams(0, -2, 1));
         pairedTools.addView(button("Tools", this::showTools), new LinearLayout.LayoutParams(0, -2, 1));
         if (sharing) {
             root.addView(button("Choose PC", this::findHomeBridge));

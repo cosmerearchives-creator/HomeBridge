@@ -1,0 +1,59 @@
+name: Android Explorer device checks
+on:
+  push:
+    branches: [checks/android-explorer]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile
+        working-directory: android
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Test archive formats and launch Explorer on Android 14
+        working-directory: android
+        run: |
+          set -eu
+          sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+          sdkmanager "system-images;android-34;google_apis;x86_64" "emulator" > /tmp/sdk.log
+          echo no | avdmanager create avd -n test -k "system-images;android-34;google_apis;x86_64" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 3; done
+          adb shell input keyevent 82
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          app=com.cosmerearchives.homebridge
+          adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/test.log
+          adb shell appops set "$app" MANAGE_EXTERNAL_STORAGE allow
+          adb shell am start -W -n "$app/.MainActivity"
+          sleep 4
+          adb shell uiautomator dump /sdcard/screen.xml
+          adb pull /sdcard/screen.xml /tmp/screen.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as ET
+          ui=ET.parse('/tmp/screen.xml')
+          for node in ui.iter('node'):
+              if node.get('text') == 'My files':
+                  x,y,r,b=map(int,re.findall('[0-9]+',node.get('bounds')))
+                  subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
+                  break
+          PY
+          sleep 3
+          adb shell uiautomator dump /sdcard/files.xml
+          adb pull /sdcard/files.xml /tmp/files.xml
+          adb logcat -b crash -d | tail -50
+          grep -q 'This phone' /tmp/files.xml
+          grep 'OK (' /tmp/test.log
