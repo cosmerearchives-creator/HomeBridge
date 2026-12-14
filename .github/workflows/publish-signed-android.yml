@@ -1,0 +1,23 @@
+name: Publish locally signed Android preview 10
+on:
+  push:
+    branches: [release/android-preview-10]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed Android package
+        run: |
+          echo "1e5bbcbb965d09e21df7a0dfabfc97963bf6981db70031e0090f4ddced6f98e7  HomeBridge-Android.apk" | sha256sum -c
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-preview-10 HomeBridge-Android.apk --target a4b9d12eb2821f69ad2a5395aa3d9c1ef35ca37a --prerelease --latest=false --title "HomeBridge Android Preview 10" --notes "My files now previews photos in grid and details views. Hold and drag across items to select a range, pause near the top or bottom to scroll, and lift to finish. Start on a selected file to deselect a range. Update in place from previews 6–9 through Tools → Check for updates."
