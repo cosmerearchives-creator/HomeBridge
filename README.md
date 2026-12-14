@@ -125,7 +125,9 @@ Find drives discovers servers advertising SMB through DNS-SD. Some Windows PCs a
 Open **My files** in HomeBridge, or long-press the launcher icon and tap **My files**. Choose **Browse phone storage** to grant Android’s All files access for the primary shared storage. This includes Downloads, DCIM, Pictures and Documents. Android still protects other apps’ private data. **Choose a folder only** keeps the more limited Android folder-picker view available without this permission.
 
 - Tap a folder to enter, tap a path segment to jump up, or use the back and forward arrows. **Quick access** pins the current folder. Search filters the current folder. **View** switches between grid and details, changes sorting and toggles hidden items.
-- Hold an item or use its checkbox to select it. Swipe the command bar for more actions. **Copy** or **Cut** starts a transfer. Open the destination and choose **Paste**. Existing names are protected. A failed batch can leave completed or partially copied items. Confirmed deletion is permanent and includes folder contents.
+- **Photo previews** load locally in grid and details views. Unreadable files keep their type icons. Tap a photo to open it with a compatible viewer.
+- **Hold and drag** across items to select a range. Hold near the top or bottom edge to scroll. Move back to shrink the range or start on a selected item to deselect a range. Lift to finish.
+- Swipe the command bar for more actions. **Copy** or **Cut** starts a transfer. Open the destination and choose **Paste**. Existing names are protected. A failed batch can leave completed or partially copied items. Confirmed deletion is permanent and includes folder contents.
 - In phone storage, tap a ZIP, RAR or 7Z file and choose where to extract it. Choose a new folder name. HomeBridge uses libarchive locally and leaves the original intact. Encrypted and split archives and some compression variants are unsupported. Extraction rejects links and unsafe paths and is limited to 20,000 entries and 16 GiB of output, subject to available space. Third-party notices are in the APK under `assets/archive-notices.txt`.
 
 ### Send files from Android to Windows

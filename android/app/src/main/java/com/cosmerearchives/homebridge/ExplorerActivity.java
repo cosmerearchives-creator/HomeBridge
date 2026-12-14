@@ -34,7 +34,8 @@ public final class ExplorerActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout bar, pins, address, commands;
     private HorizontalScrollView addressScroll, commandScroll;
-    private GridView view;
+    private SelectionGrid view;
+    private final PhotoPreviews previews = new PhotoPreviews();
     private EditText search;
     private TextView footer, empty;
     private record Item(Path file, String name, boolean directory, long size, long date) {}
@@ -154,7 +155,7 @@ public final class ExplorerActivity extends Activity {
         strip(page, pins, PAPER);
         commands = box(false);
         commandScroll = strip(page, commands, WHITE);
-        view = new GridView(this);
+        view = new SelectionGrid();
         view.setBackgroundColor(WHITE);
         view.setVerticalSpacing(dp(1));
         view.setPadding(dp(6), dp(4), dp(6), dp(4));
@@ -168,7 +169,8 @@ public final class ExplorerActivity extends Activity {
             else open(entry.file);
         });
         view.setOnItemLongClickListener((p, v, i, id) -> {
-            if (!busy) toggle(visible.get(i).file);
+            if (p.isInTouchMode()) view.begin(i);
+            else if (!busy) toggle(visible.get(i).file);
             return true;
         });
         empty = text("", 16, MUTED);
@@ -313,6 +315,7 @@ public final class ExplorerActivity extends Activity {
         });
     }
     private void filter() {
+        view.finishRange();
         String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         visible.clear();
         for (var item : items) if ((hidden || !item.name.startsWith(".")) && item.name.toLowerCase(Locale.ROOT).contains(q)) visible.add(item);
@@ -341,20 +344,141 @@ public final class ExplorerActivity extends Activity {
         int dot = name.lastIndexOf('.');
         return dot <= 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
+    private final class SelectionGrid extends GridView {
+        private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        private DragRange<Path> range;
+        private float x, y, startX, startY;
+        private boolean dragging;
+        private long lastFrame;
+
+        SelectionGrid() { super(ExplorerActivity.this); }
+
+        void begin(int position) {
+            if (busy || position >= visible.size()) return;
+            range = new DragRange<>(selected, i -> visible.get(i).file, position);
+            dragging = false;
+            startX = x;
+            startY = y;
+            requestDisallowInterceptTouchEvent(true);
+            repaintSelection();
+            toolbar();
+        }
+
+        private void repaintSelection() {
+            for (int i = 0; i < getChildCount(); i++) {
+                int index = getFirstVisiblePosition() + i;
+                if (index < visible.size()) mark(getChildAt(i), visible.get(index));
+            }
+            footer.setText(selected.size() + " selected  ·  Drag to the edge to scroll");
+        }
+
+        private void extend() {
+            if (range == null || getChildCount() == 0) return;
+            // Use the nearest visible tile in row gaps, padding and short final rows.
+            int nearest = -1;
+            float best = Float.MAX_VALUE;
+            for (int i = 0; i < getChildCount(); i++) {
+                View tile = getChildAt(i);
+                if (tile.getBottom() <= getPaddingTop() || tile.getTop() >= getHeight() - getPaddingBottom()) continue;
+                float dx = Math.max(0f, Math.max(tile.getLeft() - x, x - tile.getRight()));
+                float dy = Math.max(0f, Math.max(tile.getTop() - y, y - tile.getBottom()));
+                float score = dy * (getWidth() + 1f) + dx;
+                if (score < best) { best = score; nearest = getFirstVisiblePosition() + i; }
+            }
+            if (nearest >= 0 && nearest < visible.size() && range.extend(nearest)) repaintSelection();
+        }
+
+        private final Runnable scrollEdge = new Runnable() {
+            @Override public void run() {
+                if (range == null || !dragging || !isAttachedToWindow()) return;
+                float speed = DragRange.edgeSpeed(y, getHeight(), dp(72));
+                int direction = speed < 0 ? -1 : 1;
+                if (speed == 0 || !canScrollVertically(direction)) return;
+                long now = SystemClock.uptimeMillis();
+                long elapsed = Math.min(40, Math.max(1, now - lastFrame));
+                lastFrame = now;
+                scrollListBy(direction * Math.max(1, Math.round(Math.abs(speed) * dp(850) * elapsed / 1000f)));
+                extend();
+                postOnAnimation(this);
+            }
+        };
+
+        void finishRange() {
+            removeCallbacks(scrollEdge);
+            if (range == null) return;
+            range = null;
+            dragging = false;
+            requestDisallowInterceptTouchEvent(false);
+            toolbar();
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            x = event.getX();
+            y = event.getY();
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) finishRange();
+            if (range == null) return super.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (!dragging && Math.hypot(x - startX, y - startY) > slop) {
+                    dragging = true;
+                    lastFrame = SystemClock.uptimeMillis();
+                }
+                if (dragging) {
+                    extend();
+                    removeCallbacks(scrollEdge);
+                    postOnAnimation(scrollEdge);
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (action == MotionEvent.ACTION_UP && dragging) extend();
+                finishRange();
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+            }
+            return true;
+        }
+    }
+
+    private void mark(View row, Item item) {
+        boolean marked = selected.contains(item.file);
+        row.setBackground(surface(marked ? SKY : WHITE, 8));
+        row.setSelected(marked);
+        var check = (TextView)row.getTag();
+        check.setVisibility(grid && !marked ? View.INVISIBLE : View.VISIBLE);
+        check.setText(grid ? "✓" : marked ? "☑" : "☐");
+        check.setTextColor(grid ? WHITE : marked ? BLUE : MUTED);
+        check.setContentDescription((marked ? "Deselect " : "Select ") + item.name);
+    }
+
     private final BaseAdapter adapter = new BaseAdapter() {
         public int getCount() { return visible.size(); }
         public Item getItem(int i) { return visible.get(i); }
         public long getItemId(int i) { return i; }
         public View getView(int i, View old, ViewGroup parent) {
             Item item = getItem(i);
-            boolean marked = selected.contains(item.file);
             var row = box(grid);
             row.setPadding(dp(8), dp(7), dp(8), dp(7));
             row.setGravity(grid ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
-            row.setBackground(surface(marked ? SKY : WHITE, 8));
+            var tile = new FrameLayout(ExplorerActivity.this);
             var icon = new FileIcon(item);
-            int size = dp(grid ? 54 : 38);
-            row.addView(icon, size, size);
+            int size = dp(grid ? 96 : 44);
+            int iconSize = dp(grid ? 54 : 38);
+            tile.addView(icon, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
+            if (!item.directory && switch (extension(item.name)) {
+                case "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "bmp" -> true;
+                default -> false;
+            }) {
+                var image = new ImageView(ExplorerActivity.this);
+                image.setBackground(surface(Color.TRANSPARENT, 7));
+                image.setClipToOutline(true);
+                image.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+                previews.bind(image, item.file, item.date, item.size, size);
+                tile.addView(image, new FrameLayout.LayoutParams(-1, -1));
+                // The underlying file icon remains visible until decoding succeeds.
+            }
+            row.addView(tile, size, size);
             var captions = box(true);
             captions.setPadding(dp(8), 0, dp(6), 0);
             var name = text(item.name, 15, INK);
@@ -369,13 +493,19 @@ public final class ExplorerActivity extends Activity {
             }
             if (grid) row.addView(captions, -1, dp(46));
             else row.addView(captions, new LinearLayout.LayoutParams(0, -2, 1));
-            if (!grid || !selected.isEmpty()) {
-                var check = text(marked ? "☑" : "☐", 22, marked ? BLUE : MUTED);
-                check.setGravity(Gravity.CENTER);
-                check.setContentDescription((marked ? "Deselect " : "Select ") + item.name);
+            var check = text("", grid ? 16 : 22, BLUE);
+            check.setGravity(Gravity.CENTER);
+            if (grid) {
+                check.setBackground(surface(BLUE, 14));
+                var badge = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.END);
+                badge.setMargins(dp(4), dp(4), dp(4), dp(4));
+                tile.addView(check, badge);
+            } else {
                 check.setOnClickListener(v -> { if (!busy) toggle(item.file); });
-                row.addView(check, dp(44), dp(grid ? 30 : 44));
+                row.addView(check, dp(44), dp(44));
             }
+            row.setTag(check);
+            mark(row, item);
             return row;
         }
     };
@@ -447,7 +577,7 @@ public final class ExplorerActivity extends Activity {
         commandScroll.scrollTo(0, 0);
         footer.setText(!selected.isEmpty() ? selected.size() + " selected  ·  Swipe commands for more"
             : !clipboard.isEmpty() ? "Open a destination folder, then tap " + (extracting ? "Extract here" : "Paste")
-            : visible.size() + " items  ·  Hold to select  ·  " + android.text.format.Formatter.formatShortFileSize(this, root.toFile().getUsableSpace()) + " free");
+            : visible.size() + " items  ·  Hold and drag to select  ·  " + android.text.format.Formatter.formatShortFileSize(this, root.toFile().getUsableSpace()) + " free");
     }
 
     private void stage(boolean move) {
@@ -584,5 +714,9 @@ public final class ExplorerActivity extends Activity {
             else startActivity(Intent.createChooser(intent, "Share files"));
         } catch (Exception e) { notice("Could not share this selection. Try fewer files."); }
     }
-    @Override protected void onDestroy() { disk.shutdownNow(); super.onDestroy(); }
+    @Override protected void onPause() {
+        if (view != null) view.finishRange();
+        super.onPause();
+    }
+    @Override protected void onDestroy() { previews.close(); disk.shutdownNow(); super.onDestroy(); }
 }
