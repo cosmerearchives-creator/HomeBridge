@@ -1,0 +1,23 @@
+name: Publish locally signed Android preview 9
+on:
+  push:
+    branches: [release/android-preview-9]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed Android package
+        run: |
+          echo "448241933a23ac2bd88e6791bf9ee1adf2b9be0503a2b3dfae4ed8b350b88967  HomeBridge-Android.apk" | sha256sum -c
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs HomeBridge-Android.apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-preview-9 HomeBridge-Android.apk --target fa8f9a2ac1025bca1bc9b1d84176d0bdc9537fb3 --prerelease --latest=false --title "HomeBridge Android Preview 9" --notes "Open My files or long-press the HomeBridge launcher icon. Choose Browse phone storage to use the new Explorer view with Quick access, copy, cut, paste, rename, delete, search, sorting, and direct PC sharing. Tap a ZIP, RAR or 7Z archive to extract it into a new folder. Encrypted, split and some compression variants are unsupported. Folder-only access remains available for basic browsing. Android previews 6 through 8 can update through Tools → Check for updates."
