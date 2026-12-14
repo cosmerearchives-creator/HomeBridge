@@ -73,6 +73,59 @@ jobs:
           adb logcat -b crash -d | tail -50
           grep -q 'This phone' /tmp/files.xml
           grep 'OK (' /tmp/test.log
+          mkdir -p /tmp/Camera
+          for id in 1500530855697-b586d89ba3ee 1470071459604-3b5ec3a7fe05 1500534623283-312aade485b7 1470770841072-f978cf4d019e 1470253746319-34367152e5bc 1441974231531-c6227db76b6e 1464822759023-fed622ff2c3b 1501785888041-af3ef285b470 1472214103451-9374bd1c798e 1501854140801-50d01698950b 1476514525535-07fb3b4ae5f1 1469474968028-56623f02e42e; do
+            curl -fsSL --max-time 8 "https://images.unsplash.com/photo-$id?w=480&h=480&fit=crop&fm=jpg" -o "/tmp/$id.jpg" || continue
+            echo "$id" >> /tmp/photos
+          done
+          python3 - <<'PY'
+          import shutil
+          photos=open('/tmp/photos').read().splitlines()
+          for n in range(154): shutil.copy('/tmp/'+photos[n%len(photos)]+'.jpg',f'/tmp/Camera/IMG_{n:04d}.jpg')
+          PY
+          adb push /tmp/Camera /sdcard/DCIM/
+          python3 - <<'PY'
+          import subprocess, time, xml.etree.ElementTree as ET, re
+          def adb(*args):
+              return subprocess.check_output(['adb',*map(str,args)])
+          def dump():
+              time.sleep(.6)
+              adb('shell','uiautomator','dump','/sdcard/ui.xml')
+              return ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+          def rect(ui,name):
+              for node in ui.iter('node'):
+                  if node.get('text') == name: return list(map(int,re.findall('[0-9]+',node.get('bounds'))))
+              raise Exception([node.get('text') for node in ui.iter('node')])
+          def tap(name):
+              x,y,r,b=rect(dump(),name)
+              adb('shell','input','tap',(x+r)//2,(y+b)//2)
+          def shot(name):
+              time.sleep(1)
+              open('/tmp/'+name+'.png','wb').write(adb('exec-out','screencap','-p'))
+          tap('DCIM')
+          tap('Camera')
+          tap('View')
+          tap('Grid view')
+          shot('photos')
+          ui=dump()
+          x,y,r,b=rect(ui,'IMG_0000.jpg')
+          grid=next(n for n in ui.iter('node') if n.get('class')=='android.widget.GridView')
+          l,t,w,h=map(int,re.findall('[0-9]+',grid.get('bounds')))
+          def drag(x,y,ex,ey):
+              adb('shell','input','draganddrop',x,y,ex,ey,2600)
+          drag((x+r)//2,y-80,w-80,h+70)
+          shot('selected')
+          def count():
+              texts=[n.get('text') for n in dump().iter('node')]
+              print(texts)
+              return int(next(s.split()[0] for s in texts if ' selected' in s))
+          n=count()
+          assert n>12, n
+          drag(w-120,h-150,95,t-75)
+          shot('reverse')
+          assert count()<n
+          PY
+
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -80,6 +133,9 @@ jobs:
           name: explorer-device
           path: |
             /tmp/explorer.png
+            /tmp/photos.png
+            /tmp/selected.png
+            /tmp/reverse.png
             /tmp/test.log
             /tmp/files.xml
             /tmp/emulator.log
