@@ -112,13 +112,13 @@ jobs:
           grid=next(n for n in ui.iter('node') if n.get('class')=='android.widget.GridView')
           l,t,w,h=map(int,re.findall('[0-9]+',grid.get('bounds')))
           def drag(x,y,ex,ey):
-              adb('shell','input','draganddrop',x,y,ex,ey,2600)
+              adb('shell',f'input motionevent DOWN {x} {y}; sleep 1; input motionevent MOVE {ex} {ey}; sleep 1.5; input motionevent UP {ex} {ey}')
           drag((x+r)//2,y-80,w-80,h+70)
           shot('selected')
           def count():
               texts=[n.get('text') for n in dump().iter('node')]
               print(texts)
-              return int(next(s.split()[0] for s in texts if ' selected' in s))
+              return int(next((s.split()[0] for s in texts if ' selected' in s),0))
           n=count()
           assert n>12, n
           drag(w-120,h-150,95,t-75)
