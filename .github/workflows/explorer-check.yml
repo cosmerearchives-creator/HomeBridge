@@ -27,6 +27,7 @@ jobs:
         run: |
           set -eu
           sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "system-images;android-34;google_apis;x86_64" "emulator" > /tmp/sdk.log
           echo no | avdmanager create avd -n test -k "system-images;android-34;google_apis;x86_64" --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emulator.log 2>&1 &

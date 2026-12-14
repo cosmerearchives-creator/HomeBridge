@@ -21,15 +21,15 @@ public class PhoneFilesTest {
     @Test public void copiesNestedFilesMovesAndProtectsExistingData() throws Exception {
         Path src = Files.createDirectory(root.resolve("src"));
         Path sub = Files.createDirectory(src.resolve("nested"));
-        Path file = Files.writeString(sub.resolve("note"), "original");
+        Path file = Files.write(sub.resolve("note"), "original".getBytes());
         Path dest = Files.createDirectory(root.resolve("dest"));
         PhoneFiles.transfer(root, src, dest, false);
-        assertEquals("original", Files.readString(dest.resolve("src/nested/note")));
+        assertEquals("original", new String(Files.readAllBytes(dest.resolve("src/nested/note"))));
         assertThrows(IOException.class, () -> PhoneFiles.transfer(root, src, dest, false));
         assertThrows(IOException.class, () -> PhoneFiles.transfer(root, src, sub, false));
         PhoneFiles.transfer(root, file, dest, true);
         assertFalse(Files.exists(file));
-        assertEquals("original", Files.readString(dest.resolve("note")));
+        assertEquals("original", new String(Files.readAllBytes(dest.resolve("note"))));
         assertThrows(IOException.class, () -> PhoneFiles.delete(root, root));
     }
 

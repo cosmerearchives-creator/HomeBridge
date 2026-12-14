@@ -54,6 +54,8 @@ public final class MainActivity extends Activity {
         }
         layout();
         if (!sharedFiles.isEmpty()) findHomeBridge();
+        else if (state == null && "com.cosmerearchives.homebridge.BROWSE".equals(action))
+            startActivity(new Intent(this, ExplorerActivity.class));
         else if (state == null) updates.check(false);
     }
 

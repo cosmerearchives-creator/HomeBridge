@@ -242,6 +242,10 @@ public final class ExplorerActivity extends Activity {
         addressScroll.post(() -> addressScroll.fullScroll(View.FOCUS_RIGHT));
         pins.removeAllViews();
         action(pins, "Quick access", this::favorites);
+        for (String pinned : new TreeSet<>(prefs.getStringSet("pins", Set.of()))) {
+            var dest = new File(pinned).toPath();
+            action(pins, "★ " + (dest.equals(root) ? "This phone" : dest.getFileName()), () -> navigate(dest));
+        }
         for (String name : new String[]{"Download", "DCIM", "Pictures", "Documents", "Music", "Movies"}) {
             Path dir = root.resolve(name);
             if (dir.toFile().isDirectory()) action(pins, name.equals("Download") ? "Downloads" : name, () -> navigate(dir)).setTextColor(INK);
@@ -258,6 +262,7 @@ public final class ExplorerActivity extends Activity {
             if (index == 0) {
                 if (!saved.add(key)) saved.remove(key);
                 prefs.edit().putStringSet("pins", saved).apply();
+                navigation();
             } else if (index == 1) limited();
             else navigate(new File(new ArrayList<>(saved).get(index - 2)).toPath());
         }).show();
@@ -504,7 +509,10 @@ public final class ExplorerActivity extends Activity {
         var field = new EditText(this);
         field.setSingleLine(true);
         field.setText(stem.isBlank() ? "Extracted" : stem);
-        if (Files.exists(dest.resolve(field.getText().toString()))) field.append(" extracted");
+        String initial = field.getText().toString();
+        String option = initial;
+        for (int i = 2; i < 100 && Files.exists(dest.resolve(option)); i++) option = initial + " (" + i + ")";
+        field.setText(option);
         new AlertDialog.Builder(this).setTitle("Extract to new folder").setMessage("This phone / " + root.relativize(dest))
             .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Extract", (d, i) -> {
                 String target = field.getText().toString().trim();
